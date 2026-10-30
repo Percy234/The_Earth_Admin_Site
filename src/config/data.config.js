@@ -1,3 +1,13 @@
+export const TAXONOMY_LEVELS = [
+    { value: "kingdom", name: "Giới", englishName: "Kingdom" },
+    { value: "phylum", name: "Ngành", englishName: "Phylum" },
+    { value: "class", name: "Lớp", englishName: "Class" },
+    { value: "order", name: "Bộ", englishName: "Order" },
+    { value: "family", name: "Họ", englishName: "Family" },
+    { value: "genus", name: "Chi", englishName: "Genus" },
+    { value: "species", name: "Loài", englishName: "Species" },
+];
+
 export const TAXONOMY_OPTIONS = {
     cell: [
         { value: "P", label: "Nhân sơ" },

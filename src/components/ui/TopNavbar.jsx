@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, NavLink } from 'react-router-dom';
 import {
     Box,
     Flex,
@@ -128,6 +128,21 @@ export default function TopNavbar({
             py={3}
             w="100%"
         >
+            <Flex align="center" minW="200px" flexShrink={0} pl={{ base: 0, md: 3 }}>
+                <NavLink to="/" style={{ textDecoration: 'none', color: 'inherit' }}>
+                    <Flex align="center" gap={2.5}>
+                        <Image
+                            src={isDark ? "/images/logo/earth-white.svg" : "/images/logo/earth-black.svg"}
+                            alt="Logo Trái Đất"
+                            boxSize="32px"
+                            objectFit="contain"
+                        />
+                        <Text fontSize="md" fontWeight="800" lineHeight="1.1" textTransform="uppercase" letterSpacing="0.5px">
+                            Trái Đất
+                        </Text>
+                    </Flex>
+                </NavLink>
+            </Flex>
 
             {showSearch && (
                 <Box

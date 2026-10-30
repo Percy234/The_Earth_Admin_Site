@@ -240,7 +240,7 @@ function SidebarContent({ links, isDark, onNavigate }) {
     return (
         <Box
             w={{ base: '100%', md: '240px' }}
-            minH="100vh"
+            h="calc(100vh - 60px)"
             bg={isDark ? '#141e33' : '#ffffff'}
             color={isDark ? '#f8fafc' : '#0f172a'}
             borderRight={isDark ? "2px solid rgba(255, 255, 255, 0.15)" : "3px solid black"}
@@ -248,25 +248,7 @@ function SidebarContent({ links, isDark, onNavigate }) {
             flexDirection="column"
             overflowX="hidden"
         >
-            {/* Logo & Brand Header */}
-            <Box px={4} py={5}>
-                <NavLink to="/" onClick={onNavigate} style={{ textDecoration: 'none', color: 'inherit' }}>
-                    <HStack spacing={2.5} align="center">
-                        <Image
-                            src={isDark ? "/images/logo/earth-white.svg" : "/images/logo/earth-black.svg"}
-                            alt="Logo Trái Đất"
-                            boxSize="32px"
-                            objectFit="contain"
-                        />
-                        <Text fontSize="md" fontWeight="800" lineHeight="1.1" textTransform="uppercase" letterSpacing="0.5px">
-                            Trái Đất
-                        </Text>
-                    </HStack>
-                </NavLink>
-            </Box>
-
-            {/* Navigation Body */}
-            <Box flex="1" px={3.5} py={2}>
+            <Box flex="1" px={3.5} py={4}>
                 <Text
                     mb={3}
                     fontSize="xs"
@@ -338,22 +320,6 @@ function SidebarContent({ links, isDark, onNavigate }) {
                     ))}
                 </VStack>
             </Box>
-
-            {/* Footer */}
-            <Box
-                px={4}
-                py={3}
-                borderTop={isDark ? "2px solid rgba(255, 255, 255, 0.15)" : "3px solid black"}
-            >
-                <Text
-                    fontSize="xs"
-                    fontWeight="700"
-                    color={isDark ? '#cbd5e1' : '#475569'}
-                    letterSpacing="0.5px"
-                >
-                    Trái Đất © Admin
-                </Text>
-            </Box>
         </Box>
     );
 }
@@ -389,14 +355,13 @@ export default function Sidebar({ links }) {
                 </IconButton>
             </Box>
 
-            {/* Desktop Sidebar */}
             <Box
                 display={{ base: 'none', md: 'block' }}
                 position="fixed"
-                top={0}
+                top="60px"
                 left={0}
-                h="100vh"
-                zIndex={120}
+                h="calc(100vh - 60px)"
+                zIndex={90}
                 w={{ md: '240px' }}
             >
                 <SidebarContent
@@ -405,14 +370,13 @@ export default function Sidebar({ links }) {
                 />
             </Box>
 
-            {/* Mobile Sidebar */}
             <Box
                 display={{ base: 'block', md: 'none' }}
                 position="fixed"
-                top={0}
+                top="60px"
                 left={open ? 0 : '-240px'}
                 w="240px"
-                h="100vh"
+                h="calc(100vh - 60px)"
                 zIndex={2000}
                 transition="left 0.3s ease"
             >

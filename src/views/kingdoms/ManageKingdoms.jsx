@@ -222,7 +222,7 @@ export default function ManageKingdoms() {
     const activeConfig = getActiveData();
 
     return (
-        <Box>
+        <Box p={5}>
             <Box mb={6}>
                 <Heading fontSize={{ base: "3xl", md: "40px" }} color={isDark ? "white" : "#0f172a"}>
                     Danh sách phân loài

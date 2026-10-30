@@ -48,9 +48,9 @@ export default function MainLayout() {
                     <Box
                         position="fixed"
                         top={0}
-                        left={{ base: 0, md: '240px' }}
+                        left={0}
                         right={0}
-                        zIndex={10}
+                        zIndex={100}
                         bg={isDark ? '#141e33' : '#f5f7fb'}
                         borderBottom="1px solid"
                         borderColor={isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)'}
@@ -65,7 +65,7 @@ export default function MainLayout() {
                     {/* Spacer to push content down below the fixed header */}
                     <Box h="60px" />
 
-                    <Box flex="1" p={6}>
+                    <Box flex="1">
                         <ScrollToTop />
                         <Outlet />
                     </Box>

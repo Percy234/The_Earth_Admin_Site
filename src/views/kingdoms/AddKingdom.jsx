@@ -1,34 +1,30 @@
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect } from "react";
 import {
-    Button,
-    Input,
-    NativeSelect,
-    Image,
+    Box,
+    Flex,
     Stack,
-    VStack,
+    Icon,
+    Text,
     Grid,
     GridItem,
-    Textarea,
-    Icon,
-    Box,
-    Heading,
-    Text,
-} from "@chakra-ui/react"
-import { LuUpload } from "react-icons/lu"
-import { useTheme } from "next-themes";
-
-//method
-import { TAXONOMY_OPTIONS } from "../../config/data.config";
+    Image,
+    HStack,
+    Separator
+} from "@chakra-ui/react";
+import { LuUpload } from "react-icons/lu";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { useTheme } from "next-themes";
+import { TAXONOMY_OPTIONS, TAXONOMY_LEVELS } from "../../config/data.config";
 
-//components
-import BlockKingdom from "../../components/form/BlockKingdom";
-import { Toaster, toaster } from "../../components/ui/Toaster"
-import { Tooltip } from "../../components/ui/Tooltip";
-import TagList from "../../components/ui/TagList";
-import KINGDOM_API from "../../services/kingdom.api";
-import Review from "../../components/review/Review";
-import APP_CONFIG from "../../config/app.config";
+function getContrastColor(hex) {
+    if (!hex) return "#FFFFFF";
+    hex = hex.replace("#", "");
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+    return brightness > 155 ? "#0F0F0F" : "#FFFFFF";
+}
 
 export default function AddKingdom() {
     const [searchParams] = useSearchParams();
@@ -38,738 +34,321 @@ export default function AddKingdom() {
 
     const { theme } = useTheme();
     const isDark = theme === "dark";
-    const [uploadFileKey, setUploadFileKey] = useState(Date.now());
+
     const [templateImgUrl, setTemplateImgUrl] = useState(null);
     const [templateBgUrl, setTemplateBgUrl] = useState(null);
-    const [backgroundFileName, setBackgroundFileName] = useState('');
-    const [thumbnailFileName, setThumbnailFileName] = useState('');
-    const [allKingdoms, setAllKingdoms] = useState([]);
-    const backgroundInputRef = useRef(null);
-    const thumbnailInputRef = useRef(null);
+
     const [formData, setFormData] = useState({
         normal_name: "",
         science_name: "",
+        taxonomy_level: "kingdom",
         cell_type: "",
         nutrition_mode: "",
         reproduction_type: "",
-        description: [],
-        thumbnail_url: null,
-        background_url: null,
-        theme_color: "",
-        thumbnail_file: null,
-        background_file: null,
+        theme_color: "#1f2852",
+        description: []
     });
+
+    const selectedLevel = TAXONOMY_LEVELS.find(l => l.value === formData.taxonomy_level);
 
     useEffect(() => {
         document.title = isEdit ? "Admin | Chỉnh Sửa Giới" : "Admin | Thêm Giới Mới";
-        fetchAllKingdoms();
-    }, [id, isEdit]);
+    }, [isEdit]);
 
-    // ============== Handlers ===================
-    const fetchAllKingdoms = async () => {
-        const kingdoms = await KINGDOM_API.getAll();
-        const list = kingdoms.data || kingdoms;
-        setAllKingdoms(list);
-
-        if (isEdit && list) {
-            const currentKingdom = list.find(k => (k._id || k.id) === id);
-            if (currentKingdom) {
-                setFormData({
-                    normal_name: currentKingdom.normal_name || "",
-                    science_name: currentKingdom.science_name || "",
-                    cell_type: currentKingdom.cell_type || "",
-                    nutrition_mode: currentKingdom.nutrition_mode || "",
-                    reproduction_type: currentKingdom.reproduction_type || "",
-                    description: currentKingdom.description || [],
-                    thumbnail_url: currentKingdom.thumbnail_url || null,
-                    background_url: currentKingdom.background_url || null,
-                    theme_color: currentKingdom.theme_color || "",
-                    thumbnail_file: null,
-                    background_file: null,
-                });
-                if (currentKingdom.thumbnail_url) {
-                    setTemplateImgUrl(currentKingdom.thumbnail_url.startsWith("http") || currentKingdom.thumbnail_url.startsWith("blob:") ? currentKingdom.thumbnail_url : `${APP_CONFIG.BASE_API}/${currentKingdom.thumbnail_url}`);
-                    setThumbnailFileName(currentKingdom.thumbnail_url.split('/').pop());
-                }
-                if (currentKingdom.background_url) {
-                    setTemplateBgUrl(currentKingdom.background_url.startsWith("http") || currentKingdom.background_url.startsWith("blob:") ? currentKingdom.background_url : `${APP_CONFIG.BASE_API}/${currentKingdom.background_url}`);
-                    setBackgroundFileName(currentKingdom.background_url.split('/').pop());
-                }
-            }
-        }
-    };
-    const uploadBlockImages = async (description) => {
-        return await Promise.all(
-            description.map(async (block) => {
-                if (block.img_file) {
-                    const res = await KINGDOM_API.uploadBlockImage(block.img_file);
-
-                    if (res.status === "success") {
-                        return {
-                            ...block,
-                            img_url: res.data.filePath
-                        };
-                    }
-                }
-                return block;
-            })
-        );
-    };
-    const submitForm = async () => {
-        const message = checkFormValidity();
-        if (message.length > 0) {
-            const errorConfig = {
-                title: "Form không hợp lệ",
-                description: message,
-                type: "error",
-            };
-
-            if (toaster.error) toaster.error(errorConfig);
-            else toaster.create(errorConfig);
-
-            return;
-        }
-
-        try {
-            let thumbnailUrl = formData.thumbnail_url;
-            let backgroundUrl = formData.background_url;
-
-            if (formData.thumbnail_file) {
-                const resThumb = await KINGDOM_API.uploadThumbnail(formData.thumbnail_file);
-                if (resThumb.status === "success") {
-                    thumbnailUrl = resThumb.data.filePath;
-                } else {
-                    throw new Error("Upload thumbnail thất bại");
-                }
-            }
-
-            if (formData.background_file) {
-                const resBg = await KINGDOM_API.uploadBackground(formData.background_file);
-                if (resBg.status === "success") {
-                    backgroundUrl = resBg.data.filePath;
-                } else {
-                    throw new Error("Upload background thất bại");
-                }
-            }
-            const updatedDescription = await uploadBlockImages(formData.description);
-            const cleanDescription = updatedDescription.map(block => {
-                const { img_file, ...rest } = block;
-                return rest;
-            });
-            const payload = {
-                ...formData,
-                thumbnail_url: thumbnailUrl,
-                background_url: backgroundUrl,
-                description: cleanDescription
-            };
-
-            delete payload.thumbnail_file;
-            delete payload.background_file;
-
-            console.log("Sending data:", payload);
-
-            const res = isEdit
-                ? await KINGDOM_API.updateKingdom(id, payload)
-                : await KINGDOM_API.createKingdom(payload);
-
-            toaster.create({
-                title: res.title || (res.status === "success" ? "Thành công" : "Lỗi"),
-                description: res.message || (isEdit ? "Cập nhật giới thành công" : "Thêm giới mới thành công"),
-                type: res.status === "success" ? "success" : "error",
-            });
-
-            if (res.status === "success") {
-                if (isEdit) {
-                    setTimeout(() => {
-                        navigate("/kingdoms/manage");
-                    }, 1500);
-                } else {
-                    setFormData({
-                        normal_name: "",
-                        science_name: "",
-                        cell_type: "",
-                        nutrition_mode: "",
-                        reproduction_type: "",
-                        description: [],
-                        thumbnail_url: null,
-                        background_url: null,
-                        theme_color: "",
-                        thumbnail_file: null,
-                        background_file: null,
-                    });
-
-                    setTemplateImgUrl(null);
-                    setTemplateBgUrl(null);
-                    setThumbnailFileName('');
-                    setBackgroundFileName('');
-                    setUploadFileKey(Date.now());
-                }
-            }
-
-        } catch (error) {
-            console.error("Submit Error:", error);
-
-            const failConfig = {
-                title: "Lỗi hệ thống",
-                description: error.message || "Không thể kết nối đến máy chủ.",
-                type: "error"
-            };
-
-            if (toaster.error) toaster.error(failConfig);
-            else toaster.create(failConfig);
-        }
-    };
-
-    const checkFormValidity = () => {
-        let errors = [];
-
-        if (!formData.normal_name?.trim()) errors.push("Tên thường gọi");
-        if (!formData.science_name?.trim()) errors.push("Tên khoa học");
-        if (!formData.cell_type) errors.push("Loại tế bào");
-        if (!formData.nutrition_mode) errors.push("Chế độ dinh dưỡng");
-        if (!formData.reproduction_type) errors.push("Hình thức sinh sản");
-        // if (formData.description.length === 0) errors.push("Nội dung mô tả");
-
-        return errors.length > 0 ? `- ${errors.join("\n- ")}` : "";
-    };
-
-    //get files
-    const handleFileChange = (files, type) => {
-        if (files && files.acceptedFiles.length > 0) {
-            const file = files.acceptedFiles[0];
-
-            if (type === "thumbnail") {
-                // preview
-                setTemplateImgUrl(URL.createObjectURL(file));
-
-                // lưu file thật
-                setFormData(prev => ({
-                    ...prev,
-                    thumbnail_file: file
-                }));
-            }
-
-            if (type === "background") {
-                setTemplateBgUrl(URL.createObjectURL(file));
-
-                setFormData(prev => ({
-                    ...prev,
-                    background_file: file
-                }));
-            }
-        }
-    };
-
-    const handleImageInputChange = (e, type) => {
-        const file = e.target.files?.[0];
-
-        if (file) {
-            if (type === "thumbnail") {
-                setThumbnailFileName(file.name);
-
-                setTemplateImgUrl(URL.createObjectURL(file));
-
-                setFormData(prev => ({
-                    ...prev,
-                    thumbnail_file: file
-                }));
-            }
-
-            else if (type === "background") {
-                setBackgroundFileName(file.name);
-
-                setTemplateBgUrl(URL.createObjectURL(file));
-
-                setFormData(prev => ({
-                    ...prev,
-                    background_file: file
-                }));
-            }
-        }
-    };
-
-    const addDescriptionBlock = (type) => {
-        const newBlock = {
-            block_type: type,
-            heading: "",
-            content: "",
-            img_url: null,
-            bg_color: "",
-        }
-        setFormData((prev) => ({
-            ...prev,
-            description: [...prev.description, newBlock],
-        }));
-    }
-    const updateBlockData = (index, field, value) => {
-        const updatedDescription = [...formData.description];
-        updatedDescription[index][field] = value;
-        setFormData({ ...formData, description: updatedDescription });
-    };
-    const removeDescriptionBlock = (index) => {
-        setFormData((prev) => ({
-            ...prev,
-            description: prev.description.filter((_, i) => i !== index),
-        }));
-    };
-    const handleBlockImageChange = async (index, e) => {
-        if (e.target.files && e.target.files.length > 0) {
-            const file = e.target.files[0];
-
-            const res = await KINGDOM_API.uploadBlockImage(file);
-            if (res.status === "success") {
-                const updatedDescription = [...formData.description];
-                updatedDescription[index].img_url = res.data.filePath;
-                setFormData({ ...formData, description: updatedDescription });
-
-                toaster.success({
-                    title: "Upload ảnh block thành công",
-                    description: res.message,
-                });
-            }
-        }
-    }
-    // Hàm kiểm tra màu sáng hay tối
-    function getContrastColor(hex) {
-        if (!hex) return "#FFFFFF";
-
-        hex = hex.replace("#", "");
-
-        const r = parseInt(hex.substring(0, 2), 16);
-        const g = parseInt(hex.substring(2, 4), 16);
-        const b = parseInt(hex.substring(4, 6), 16);
-
-        const brightness = (r * 299 + g * 587 + b * 114) / 1000;
-
-        return brightness > 155 ? "#0F0F0F" : "#FFFFFF";
-    }
     const textColor = getContrastColor(formData.theme_color);
-    const bgInputRef = useRef(null);
-    const thumbInputRef = useRef(null);
-    const [openSelect, setOpenSelect] = useState(null);
 
-    useEffect(() => {
-        return () => {
-            if (templateImgUrl) URL.revokeObjectURL(templateImgUrl);
-            if (templateBgUrl) URL.revokeObjectURL(templateBgUrl);
-        };
-    }, [templateImgUrl, templateBgUrl]);
     return (
-        <Box>
-            <Heading fontSize="40px" my={4}>{isEdit ? "Chỉnh sửa giới" : "Thêm giới mới"}</Heading>
-            <Grid templateColumns="repeat(12, 1fr)" gap={6}>
-                <GridItem colSpan={{ base: 12, lg: 8 }}>
+        <Flex
+            w="100%"
+            minH="calc(100vh - 60px)"
+            borderRadius="0"
+        >
+            <Box
+                flex="8"
+                minH="100%"
+                bg={isDark ? "#0d1117" : "#f1f5f9"}
+                color={isDark ? "#ffffff" : "#000000"}
+                position="relative"
+                borderRadius="0"
+                overflowY="auto"
+            >
+                <Box
+                    h="auto"
+                    w="100%"
+                    display="flex"
+                    flexDirection="column"
+                    bgColor="#141e33"
+                    overflow="hidden"
+                    position="relative"
+                >
                     <Box
-                        w="100%"
-                        p={6}
-                        borderRadius="lg"
-                        bg={isDark ? "#141e33" : "#ffffff"}
-                    >
-                        <Heading fontWeight="bold" mb={4} fontSize={"2xl"} textAlign="center">Thông tin cơ bản</Heading>
-                        <Stack spacing={6}>
-                            {/* Tên */}
-                            <Grid
-                                templateColumns={{ base: "1fr", md: "repeat(2, 1fr)" }}
-                                gap={4}
-                                my={2}
-                            >
-                                <GridItem>
-                                    <Text mb={1}>Tên thường gọi</Text>
-                                    <Input
-                                        placeholder="Tên Giới"
-                                        value={formData.normal_name}
-                                        onChange={(e) => setFormData({ ...formData, normal_name: e.target.value })}
-                                        bg={isDark ? "#1f2852" : "#ffffff"}
-                                        borderColor="rgba(148, 163, 184, 0.25)"
-                                    />
-                                </GridItem>
-                                <GridItem>
-                                    <Text mb={1}>Tên khoa học</Text>
-                                    <Input
-                                        placeholder="Tên chuyên môn"
-                                        value={formData.science_name}
-                                        onChange={(e) => setFormData({ ...formData, science_name: e.target.value })}
-                                        bg={isDark ? "#1f2852" : "#ffffff"}
-                                        borderColor="rgba(148, 163, 184, 0.25)"
-                                    />
-                                </GridItem>
-                            </Grid>
-                            {/* Ảnh */}
-                            <Grid
-                                templateColumns={{ base: "1fr", md: "repeat(2, 1fr)" }}
-                                gap={4}
-                                my={2}
-                            >
-                                <GridItem>
-                                    <Text mb={1}>Thêm ảnh nền</Text>
-                                    <Box
-                                        as="button"
-                                        type="button"
-                                        w="100%"
-                                        onClick={() => backgroundInputRef.current?.click()}
-                                        p={2}
-                                        borderRadius="md"
-                                        bg={isDark ? "#1f2852" : "#f8fafc"}
-                                        border="1px solid"
-                                        borderColor="rgba(148, 163, 184, 0.25)"
-                                        cursor="pointer"
-                                        transition="all 0.2s"
-                                        _hover={{
-                                            borderColor: "rgba(148, 163, 184, 0.5)",
-                                            bg: isDark ? "#252d4a" : "#eef2f7"
-                                        }}
-                                        textAlign="left"
-                                    >
-                                        <Text fontSize="sm" color={backgroundFileName ? (isDark ? "#e2e8f0" : "#000000") : (isDark ? "#94a3b8" : "#64748b")}>
-                                            {backgroundFileName || "Chọn ảnh nền..."}
-                                        </Text>
-                                    </Box>
-                                    <input
-                                        ref={backgroundInputRef}
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) => handleImageInputChange(e, "background")}
-                                        style={{ display: "none" }}
-                                    />
-                                </GridItem>
-                                <GridItem>
-                                    <Text mb={1}>Thêm ảnh đại diện</Text>
-                                    <Box
-                                        as="button"
-                                        type="button"
-                                        w="100%"
-                                        onClick={() => thumbnailInputRef.current?.click()}
-                                        p={2}
-                                        borderRadius="md"
-                                        bg={isDark ? "#1f2852" : "#f8fafc"}
-                                        border="1px solid"
-                                        borderColor="rgba(148, 163, 184, 0.25)"
-                                        cursor="pointer"
-                                        transition="all 0.2s"
-                                        _hover={{
-                                            borderColor: "rgba(148, 163, 184, 0.5)",
-                                            bg: isDark ? "#252d4a" : "#eef2f7"
-                                        }}
-                                        textAlign="left"
-                                    >
-                                        <Text fontSize="sm" color={thumbnailFileName ? (isDark ? "#e2e8f0" : "#000000") : (isDark ? "#94a3b8" : "#64748b")}>
-                                            {thumbnailFileName || "Chọn ảnh đại diện..."}
-                                        </Text>
-                                    </Box>
-                                    <input
-                                        ref={thumbnailInputRef}
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) => handleImageInputChange(e, "thumbnail")}
-                                        style={{ display: "none" }}
-                                    />
-                                </GridItem>
-                            </Grid>
-                            {/* Tiêu chí phân loại */}
-                            <Grid
-                                templateColumns={{ base: "1fr", md: "repeat(2, 1fr)" }}
-                                gap={4}
-                                my={2}
-                            >
-                                <GridItem>
-                                    <Stack spacing={3}>
-                                        <Text mb={1}>Loại tế bào</Text>
-                                        <Stack direction={{ base: "column", sm: "row" }} gap={{ base: 2, sm: 6 }} wrap="wrap">
-                                            {TAXONOMY_OPTIONS.cell.map((option) => (
-                                                <label
-                                                    key={option.value}
-                                                    className="flex items-center cursor-pointer text-xs md:text-sm lg:text-base gap-1.5 md:gap-2.5"
-                                                    style={{
-                                                        color: isDark ? "white" : "#0f172a",
-                                                    }}
-                                                >
-                                                    <input
-                                                        type="radio"
-                                                        name="cell_type"
-                                                        value={option.value}
-                                                        checked={formData.cell_type === option.value}
-                                                        onChange={(e) =>
-                                                            setFormData({
-                                                                ...formData,
-                                                                cell_type: e.target.value,
-                                                            })
-                                                        }
-                                                        className="w-4 h-4 md:w-5 md:h-5 cursor-pointer transition-all duration-200"
-                                                        style={{
-                                                            appearance: "none",
-                                                            border: "2px solid",
-                                                            borderColor: isDark ? "white" : "#0f172a",
-                                                            borderRadius: "50%",
-                                                            backgroundColor:
-                                                                formData.cell_type === option.value
-                                                                    ? "#ffffff"
-                                                                    : "transparent",
-                                                            boxShadow:
-                                                                formData.cell_type === option.value
-                                                                    ? "inset 0 0 0 4px #141e33"
-                                                                    : "none",
-                                                        }}
-                                                    />
-                                                    {option.label}
-                                                </label>
-                                            ))}
-                                        </Stack>
-                                    </Stack>
-                                </GridItem>
-                                <GridItem>
-                                    <Stack spacing={3}>
-                                        <Text mb={1}>Loại dinh dưỡng</Text>
-                                        <Stack direction={{ base: "column", sm: "row" }} gap={{ base: 2, sm: 6 }} wrap="wrap">
-                                            {TAXONOMY_OPTIONS.nutrition.map((option) => (
-                                                <label
-                                                    key={option.value}
-                                                    className="flex items-center cursor-pointer text-xs md:text-sm lg:text-base gap-1.5 md:gap-2.5"
-                                                    style={{
-                                                        color: isDark ? "white" : "#0f172a",
-                                                    }}
-                                                >
-                                                    <input
-                                                        type="radio"
-                                                        name="nutrition_mode"
-                                                        value={option.value}
-                                                        checked={formData.nutrition_mode === option.value}
-                                                        onChange={(e) =>
-                                                            setFormData({
-                                                                ...formData,
-                                                                nutrition_mode: e.target.value,
-                                                            })
-                                                        }
-                                                        className="w-4 h-4 md:w-5 md:h-5 cursor-pointer transition-all duration-200"
-                                                        style={{
-                                                            appearance: "none",
-                                                            border: "2px solid",
-                                                            borderColor: isDark ? "white" : "#0f172a",
-                                                            borderRadius: "50%",
-                                                            backgroundColor:
-                                                                formData.nutrition_mode === option.value
-                                                                    ? "#ffffff"
-                                                                    : "transparent",
-                                                            boxShadow:
-                                                                formData.nutrition_mode === option.value
-                                                                    ? "inset 0 0 0 4px #141e33"
-                                                                    : "none",
-                                                        }}
-                                                    />
-                                                    {option.label}
-                                                </label>
-                                            ))}
-                                        </Stack>
-                                    </Stack>
-                                </GridItem>
-                            </Grid>
-                            <Grid
-                                templateColumns={{ base: "1fr", md: "repeat(2, 1fr)" }}
-                                gap={4}
-                                my={2}
-                            >
-                                <GridItem>
-                                    <Stack spacing={3}>
-                                        <Text mb={1}>Loại sinh sản</Text>
-                                        <Stack direction={{ base: "column", sm: "row" }} gap={{ base: 2, sm: 6 }} wrap="wrap">
-                                            {TAXONOMY_OPTIONS.reproduction.map((option) => (
-                                                <label
-                                                    key={option.value}
-                                                    className="flex items-center cursor-pointer text-xs md:text-sm lg:text-base gap-1.5 md:gap-2.5"
-                                                    style={{
-                                                        color: isDark ? "white" : "#0f172a",
-                                                    }}
-                                                >
-                                                    <input
-                                                        type="radio"
-                                                        name="reproduction_type"
-                                                        value={option.value}
-                                                        checked={formData.reproduction_type === option.value}
-                                                        onChange={(e) =>
-                                                            setFormData({
-                                                                ...formData,
-                                                                reproduction_type: e.target.value,
-                                                            })
-                                                        }
-                                                        className="w-4 h-4 md:w-5 md:h-5 cursor-pointer transition-all duration-200"
-                                                        style={{
-                                                            appearance: "none",
-                                                            border: "2px solid",
-                                                            borderColor: isDark ? "white" : "#0f172a",
-                                                            borderRadius: "50%",
-                                                            backgroundColor:
-                                                                formData.reproduction_type === option.value
-                                                                    ? "#ffffff"
-                                                                    : "transparent",
-                                                            boxShadow:
-                                                                formData.reproduction_type === option.value
-                                                                    ? "inset 0 0 0 4px #141e33"
-                                                                    : "none",
-                                                        }}
-                                                    />
-                                                    {option.label}
-                                                </label>
-                                            ))}
-                                        </Stack>
-                                    </Stack>
-                                </GridItem>
-                                <GridItem>
-                                    <Stack spacing={3}>
-                                        <Text mb={1}>Màu chủ đề</Text>
-                                        <Stack direction="row" gap={2} w="100%">
-                                            <Input
-                                                placeholder="VD: #2a69ac"
-                                                value={formData.theme_color}
-                                                onChange={(e) => setFormData({ ...formData, theme_color: e.target.value })}
-                                                bg={isDark ? "#1f2852" : "#ffffff"}
-                                                borderColor="rgba(148, 163, 184, 0.25)"
-                                            />
-                                            <Box
-                                                position="relative"
-                                                w="40px"
-                                                h="40px"
-                                                borderRadius="md"
-                                                border="1px solid"
-                                                borderColor="rgba(148, 163, 184, 0.25)"
-                                                bg={formData.theme_color || "#1f2852"}
-                                                flexShrink={0}
-                                            >
-                                                <input
-                                                    type="color"
-                                                    value={formData.theme_color || "#1f2852"}
-                                                    onChange={(e) => setFormData({ ...formData, theme_color: e.target.value })}
-                                                    style={{
-                                                        position: "absolute",
-                                                        top: 0,
-                                                        left: 0,
-                                                        width: "100%",
-                                                        height: "100%",
-                                                        opacity: 0,
-                                                        cursor: "pointer",
-                                                    }}
-                                                />
-                                            </Box>
-                                        </Stack>
-                                    </Stack>
-                                </GridItem>
-                            </Grid>
-                        </Stack>
-                    </Box>
-                    <Stack spacing={0} w="100%" mt={4}>
-                        {formData.description.map((block, index) => (
-                            <Box
-                                key={index}
-                                position="relative"
-                            >
-                                <Button
-                                    position="absolute"
-                                    top="35px"
-                                    right="10px"
-                                    zIndex={10}
-                                    size="sm"
-                                    bg="red.500"
-                                    color="white"
-                                    _hover={{
-                                        bg: "red.600"
-                                    }}
-                                    onClick={() => removeDescriptionBlock(index)}
-                                >
-                                    Xoá
-                                </Button>
-                                <BlockKingdom
-                                    block={block}
-                                    index={index}
-                                    updateBlockData={updateBlockData}
-                                    handleBlockImageChange={handleBlockImageChange}
-                                    getContrastColor={getContrastColor}
-                                    textColor={textColor}
-                                    themeColor={formData.theme_color}
-                                />
-                            </Box>
-                        ))}
-                    </Stack>
-                    <Box
-                        w="100%"
-                        mt={4}
-                        borderRadius="lg"
-                        bg={isDark ? "#141e33" : "#ffffff"}
-                        border={isDark ? "none" : "1px solid #e2e8f0"}
+                        position="absolute"
+                        top={0}
+                        left={0}
+                        right={0}
+                        h="40px"
+                        px={8}
+                        display="flex"
+                        alignItems="center"
+                        zIndex={3}
                     >
                         <Text
-                            fontSize="2xl"
+                            color={textColor}
+                            fontSize="xl"
                             fontWeight="bold"
-                            p={2}
-                            borderRadius="lg"
-                            textAlign="center"
-                        >Thêm nội dung</Text>
-                        <Box p={2}>
-                            <Grid
-                                templateColumns={{ sm: "repeat(2, 1fr)", lg: "repeat(4, 1fr)" }}
-                                gap={4}
-                            >
-                                <Button
-                                    onClick={() => addDescriptionBlock("standard")}
-                                    bg={isDark ? "#1f2852" : "#f8fafc"}
-                                    color={isDark ? "white" : "#0f172a"}
-                                    _hover={{ bg: isDark ? "#252d4a" : "#eef2f7" }}
-                                    border="1px solid"
-                                    borderColor="rgba(148, 163, 184, 0.25)"
-                                >
-                                    <Text>Văn Bản</Text>
-                                </Button>
-                                <Button
-                                    onClick={() => addDescriptionBlock("image_left")}
-                                    bg={isDark ? "#1f2852" : "#f8fafc"}
-                                    color={isDark ? "white" : "#0f172a"}
-                                    _hover={{ bg: isDark ? "#252d4a" : "#eef2f7" }}
-                                    border="1px solid"
-                                    borderColor="rgba(148, 163, 184, 0.25)"
-                                >
-                                    <Text>Ảnh + Văn Bản</Text>
-                                </Button>
-                                <Button
-                                    onClick={() => addDescriptionBlock("image_right")}
-                                    bg={isDark ? "#1f2852" : "#f8fafc"}
-                                    color={isDark ? "white" : "#0f172a"}
-                                    _hover={{ bg: isDark ? "#252d4a" : "#eef2f7" }}
-                                    border="1px solid"
-                                    borderColor="rgba(148, 163, 184, 0.25)"
-                                >
-                                    <Text>Văn Bản + Ảnh</Text>
-                                </Button>
-                                <Button
-                                    onClick={() => addDescriptionBlock("image_top")}
-                                    bg={isDark ? "#1f2852" : "#f8fafc"}
-                                    color={isDark ? "white" : "#0f172a"}
-                                    _hover={{ bg: isDark ? "#252d4a" : "#eef2f7" }}
-                                    border="1px solid"
-                                    borderColor="rgba(148, 163, 184, 0.25)"
-                                >
-                                    <Text>Ảnh Trên + Văn Bản Dưới</Text>
-                                </Button>
-                            </Grid>
-                        </Box>
+                            letterSpacing="wide"
+                        >
+                            {isEdit ? "Chỉnh sửa" : "Thêm mới"}
+                        </Text>
                     </Box>
-                    <Button
-                        mt={4}
+
+                    <Box
                         w="100%"
-                        bg="#38A169"
-                        color="white"
-                        _hover={{ bg: "#2F855A" }}
-                        onClick={submitForm}
-                    >
-                        Hoàn thành
-                    </Button>
-                </GridItem>
-                {/* Review Page */}
-                <GridItem colSpan={{ base: 12, lg: 4 }}>
-                    <Review
-                        formData={formData}
-                        templateImgUrl={templateImgUrl}
-                        templateBgUrl={templateBgUrl}
-                        description={formData.description}
+                        h="530px"
+                        bg={formData.theme_color || "#1f2852"}
                     />
-                </GridItem>
-            </Grid>
-        </Box>
-    )
+
+                    <Box
+                        position="absolute"
+                        w="100%"
+                        h="360px"
+                        top="40px"
+                        zIndex={1}
+                        overflow="hidden"
+                        bg={"white"}
+                    >
+                        {templateBgUrl ? (
+                            <Box
+                                as="img"
+                                src={templateBgUrl}
+                                w="100%"
+                                h="100%"
+                                objectFit="cover"
+                            />
+                        ) : (
+                            <Stack justify="center" h="100%" align="center" color="gray.400">
+                                <Icon size="lg"><LuUpload /></Icon>
+                                <Text fontSize="md" fontWeight="medium">Chưa tải lên ảnh nền</Text>
+                            </Stack>
+                        )}
+                    </Box>
+
+                    <Box
+                        position="absolute"
+                        w="215px"
+                        h="215px"
+                        top="225px"
+                        right="80px"
+                        bg="white"
+                        zIndex={2}
+                        overflow="hidden"
+                        borderRadius="xl"
+                        boxShadow="2xl"
+                        border="4px solid white"
+                    >
+                        {templateImgUrl ? (
+                            <Box
+                                as="img"
+                                src={templateImgUrl}
+                                w="100%"
+                                h="100%"
+                                objectFit="cover"
+                            />
+                        ) : (
+                            <Stack justify="center" h="100%" align="center" color="gray.400">
+                                <Icon size="lg"><LuUpload /></Icon>
+                                <Text fontSize="sm">Chưa tải lên ảnh</Text>
+                            </Stack>
+                        )}
+                    </Box>
+
+                    <Box
+                        position="absolute"
+                        top="415px"
+                        left="50px"
+                        zIndex={2}
+                    >
+                        <Text
+                            color={"#C8AA6E"}
+                            fontStyle={"italic"}
+                            fontSize="lg"
+                            letterSpacing="wide"
+                        >
+                            {formData.science_name || "Tên khoa học"}
+                        </Text>
+                        <Text
+                            color={textColor}
+                            fontSize="36px"
+                            fontWeight="800"
+                            lineHeight="1.2"
+                            mt={1}
+                        >
+                            {formData.normal_name || "Tên thường gọi"}
+                        </Text>
+                    </Box>
+
+                    <Box
+                        w="100%"
+                        bg="black"
+                        py={2}
+                    >
+                        <Grid
+                            minH="90px"
+                            alignItems="center"
+                            templateColumns="repeat(4, 1fr)"
+                            gap={6}
+                            px={10}
+                        >
+                            <GridItem
+                                display="flex"
+                                alignItems="center"
+                                gap={3}
+                            >
+                                <Image
+                                    src="/backgrounds/home/cell.png"
+                                    boxSize="26px"
+                                    alt="cell"
+                                />
+                                <Box>
+                                    <Text
+                                        fontSize="xs"
+                                        color="white"
+                                        fontWeight="bold"
+                                        textTransform="uppercase"
+                                        letterSpacing="wider"
+                                    >
+                                        Loại Tế Bào
+                                    </Text>
+                                    <Text fontSize="sm" color="#A1A1AA" mt="2px">
+                                        {
+                                            TAXONOMY_OPTIONS.cell.find(
+                                                o => o.value === formData.cell_type
+                                            )?.label || "Chưa chọn"
+                                        }
+                                    </Text>
+                                </Box>
+                            </GridItem>
+
+                            <GridItem
+                                display="flex"
+                                alignItems="center"
+                                gap={3}
+                            >
+                                <Image
+                                    src="/backgrounds/home/nutrition.png"
+                                    boxSize="26px"
+                                    alt="nutrition"
+                                />
+                                <Box>
+                                    <Text
+                                        fontSize="xs"
+                                        fontWeight="bold"
+                                        color="white"
+                                        textTransform="uppercase"
+                                        letterSpacing="wider"
+                                    >
+                                        Loại Dinh Dưỡng
+                                    </Text>
+                                    <Text fontSize="sm" color="#A1A1AA" mt="2px">
+                                        {
+                                            TAXONOMY_OPTIONS.nutrition.find(
+                                                o => o.value === formData.nutrition_mode
+                                            )?.label || "Chưa chọn"
+                                        }
+                                    </Text>
+                                </Box>
+                            </GridItem>
+
+                            <GridItem
+                                display="flex"
+                                alignItems="center"
+                                gap={3}
+                            >
+                                <Image
+                                    src="/backgrounds/home/reproduction.png"
+                                    boxSize="26px"
+                                    alt="reproduction"
+                                />
+                                <Box>
+                                    <Text
+                                        fontSize="xs"
+                                        fontWeight="bold"
+                                        color="white"
+                                        textTransform="uppercase"
+                                        letterSpacing="wider"
+                                    >
+                                        Loại Sinh Sản
+                                    </Text>
+                                    <Text fontSize="sm" color="#A1A1AA" mt="2px">
+                                        {
+                                            TAXONOMY_OPTIONS.reproduction.find(
+                                                o => o.value === formData.reproduction_type
+                                            )?.label || "Chưa chọn"
+                                        }
+                                    </Text>
+                                </Box>
+                            </GridItem>
+
+                            <GridItem
+                                display="flex"
+                                justifyContent="center"
+                                alignItems="center"
+                            >
+                                <Image
+                                    src="/backgrounds/home/earth-white.svg"
+                                    maxH="65px"
+                                    objectFit="contain"
+                                    alt="Earth Logo"
+                                />
+                            </GridItem>
+                        </Grid>
+                    </Box>
+                </Box>
+
+                <Box p={6}>
+                </Box>
+            </Box>
+
+            <Box
+                flex="2"
+                minH="100%"
+                bg={isDark ? "#161b22" : "#ffffff"}
+                color={isDark ? "#ffffff" : "#000000"}
+                borderLeft="1px solid"
+                borderColor={isDark ? "rgba(255, 255, 255, 0.1)" : "rgba(0, 0, 0, 0.1)"}
+                p={4}
+                borderRadius="0"
+            >
+                <Text fontSize="sm" fontWeight="900" mb={4} textTransform="uppercase" letterSpacing="wider" textAlign="center">
+                    Thanh Công Cụ
+                </Text>
+
+                <Separator borderColor={isDark ? "whiteAlpha.200" : "gray.200"} />
+
+                <Box py={2} px={1}>
+                    <HStack mb={2} spacing={1.5} flexWrap="wrap">
+                        <Box
+                            px={2} py={0.5}
+                            bg="black" color="white"
+                            fontSize="9px" fontWeight="900"
+                            textTransform="uppercase" letterSpacing="0.5px"
+                        >
+                            {selectedLevel?.name}
+                        </Box>
+                        {selectedLevel?.englishName && (
+                            <Box
+                                px={2} py={0.5}
+                                border="2px solid black"
+                                fontSize="9px" fontWeight="700"
+                                color="gray.600"
+                                textTransform="uppercase" letterSpacing="0.5px"
+                            >
+                                {selectedLevel.englishName}
+                            </Box>
+                        )}
+                    </HStack>
+                </Box>
+            </Box>
+        </Flex>
+    );
 }
