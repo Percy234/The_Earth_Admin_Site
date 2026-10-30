@@ -9,6 +9,8 @@ import {
     GridItem,
     Image,
     HStack,
+    Input,
+    VStack,
     Separator
 } from "@chakra-ui/react";
 import { LuUpload } from "react-icons/lu";
@@ -50,6 +52,10 @@ export default function AddKingdom() {
     });
 
     const selectedLevel = TAXONOMY_LEVELS.find(l => l.value === formData.taxonomy_level);
+
+    const handleChange = (field, value) => {
+        setFormData(prev => ({ ...prev, [field]: value }));
+    };
 
     useEffect(() => {
         document.title = isEdit ? "Admin | Chỉnh Sửa Giới" : "Admin | Thêm Giới Mới";
@@ -347,6 +353,388 @@ export default function AddKingdom() {
                             </Box>
                         )}
                     </HStack>
+
+                    <VStack spacing={3} align="stretch">
+                        {/* Tên thường gọi */}
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Tên thường gọi
+                            </Text>
+                            <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                {/* Bóng đen */}
+                                <Box
+                                    position="absolute"
+                                    top="3px" left="-3px"
+                                    w="100%" h="100%"
+                                    bg={isDark ? "white" : "black"}
+                                    zIndex={1}
+                                />
+                                {/* Input nổi */}
+                                <Box
+                                    position="relative"
+                                    zIndex={2}
+                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                    bg={isDark ? "#141e33" : "white"}
+                                    px={2.5}
+                                    h="36px"
+                                    display="flex"
+                                    alignItems="center"
+                                    transition="transform 0.15s ease-in-out"
+                                    _hover={{ transform: "translate(-3px, 2px)" }}
+                                    _focusWithin={{ transform: "translate(-3px, 3px)" }}
+                                >
+                                    <Input
+                                        placeholder="Nhập tên thường gọi..."
+                                        value={formData.normal_name}
+                                        onChange={e => handleChange("normal_name", e.target.value)}
+                                        border="none"
+                                        outline="none"
+                                        boxShadow="none"
+                                        fontSize="xs"
+                                        fontWeight="700"
+                                        color={isDark ? "white" : "black"}
+                                        px={0}
+                                        h="100%"
+                                        borderRadius="0"
+                                        _placeholder={{ color: isDark ? "gray.500" : "gray.400", fontWeight: "normal" }}
+                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                    />
+                                </Box>
+                            </Box>
+                        </Box>
+
+                        {/* Tên khoa học */}
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Tên khoa học
+                            </Text>
+                            <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                {/* Bóng đen */}
+                                <Box
+                                    position="absolute"
+                                    top="3px" left="-3px"
+                                    w="100%" h="100%"
+                                    bg={isDark ? "white" : "black"}
+                                    zIndex={1}
+                                />
+                                {/* Input nổi */}
+                                <Box
+                                    position="relative"
+                                    zIndex={2}
+                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                    bg={isDark ? "#141e33" : "white"}
+                                    px={2.5}
+                                    h="36px"
+                                    display="flex"
+                                    alignItems="center"
+                                    transition="transform 0.15s ease-in-out"
+                                    _hover={{ transform: "translate(-3px, 3px)" }}
+                                    _focusWithin={{ transform: "translate(-3px, 3px)" }}
+                                >
+                                    <Input
+                                        placeholder="Nhập tên khoa học..."
+                                        value={formData.science_name}
+                                        onChange={e => handleChange("science_name", e.target.value)}
+                                        border="none"
+                                        outline="none"
+                                        boxShadow="none"
+                                        fontSize="xs"
+                                        fontWeight="700"
+                                        fontStyle="italic"
+                                        color={isDark ? "#C8AA6E" : "black"}
+                                        px={0}
+                                        h="100%"
+                                        borderRadius="0"
+                                        _placeholder={{ color: isDark ? "gray.500" : "gray.400", fontWeight: "normal", fontStyle: "italic" }}
+                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                    />
+                                </Box>
+                            </Box>
+                        </Box>
+                    </VStack>
+
+                    {/* 2 trường ảnh */}
+                    <VStack spacing={3} align="stretch" mt={3}>
+
+                        {/* Ảnh đại diện */}
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Ảnh đại diện
+                            </Text>
+                            <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                <Box
+                                    position="absolute"
+                                    top="3px" left="-3px"
+                                    w="100%" h="100%"
+                                    bg={isDark ? "white" : "black"}
+                                    zIndex={1}
+                                />
+                                <Box
+                                    position="relative"
+                                    zIndex={2}
+                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                    bg={isDark ? "#141e33" : "white"}
+                                    px={2.5}
+                                    h="36px"
+                                    display="flex"
+                                    alignItems="center"
+                                    transition="transform 0.15s ease-in-out"
+                                    _hover={{ transform: "translate(-3px, 2Spx)" }}
+                                    _focusWithin={{ transform: "translate(-3px, 3px)" }}
+                                >
+                                    <Input
+                                        placeholder="Ảnh đại diện..."
+                                        value={templateImgUrl || ""}
+                                        onChange={e => setTemplateImgUrl(e.target.value || null)}
+                                        border="none"
+                                        outline="none"
+                                        boxShadow="none"
+                                        fontSize="xs"
+                                        fontWeight="700"
+                                        color={isDark ? "white" : "black"}
+                                        px={0}
+                                        h="100%"
+                                        borderRadius="0"
+                                        _placeholder={{ color: isDark ? "gray.500" : "gray.400", fontWeight: "normal" }}
+                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                    />
+                                </Box>
+                            </Box>
+                        </Box>
+
+                        {/* Ảnh nền */}
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Ảnh nền
+                            </Text>
+                            <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                <Box
+                                    position="absolute"
+                                    top="3px" left="-3px"
+                                    w="100%" h="100%"
+                                    bg={isDark ? "white" : "black"}
+                                    zIndex={1}
+                                />
+                                <Box
+                                    position="relative"
+                                    zIndex={2}
+                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                    bg={isDark ? "#141e33" : "white"}
+                                    px={2.5}
+                                    h="36px"
+                                    display="flex"
+                                    alignItems="center"
+                                    transition="transform 0.15s ease-in-out"
+                                    _hover={{ transform: "translate(-3px, 2px)" }}
+                                    _focusWithin={{ transform: "translate(-3px, 3px)" }}
+                                >
+                                    <Input
+                                        placeholder="Ảnh nền..."
+                                        value={templateBgUrl || ""}
+                                        onChange={e => setTemplateBgUrl(e.target.value || null)}
+                                        border="none"
+                                        outline="none"
+                                        boxShadow="none"
+                                        fontSize="xs"
+                                        fontWeight="700"
+                                        color={isDark ? "white" : "black"}
+                                        px={0}
+                                        h="100%"
+                                        borderRadius="0"
+                                        _placeholder={{ color: isDark ? "gray.500" : "gray.400", fontWeight: "normal" }}
+                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                    />
+                                </Box>
+                            </Box>
+                        </Box>
+
+                    </VStack>
+
+                    {/* 3 trường thuộc tính sinh học */}
+                    <VStack spacing={4} align="stretch" mt={4}>
+
+                        {/* Loại Tế Bào */}
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Loại Tế Bào
+                            </Text>
+                            <HStack spacing={2}>
+                                {TAXONOMY_OPTIONS.cell.map(opt => {
+                                    const isSelected = formData.cell_type === opt.value;
+                                    return (
+                                        <Box
+                                            key={opt.value}
+                                            position="relative"
+                                            ml="3px"
+                                            flex={1}
+                                            cursor="pointer"
+                                            onClick={() => handleChange("cell_type", opt.value)}
+                                        >
+                                            {/* Bóng */}
+                                            <Box
+                                                position="absolute"
+                                                top="3px" left="-3px"
+                                                w="100%" h="100%"
+                                                bg={isDark ? "white" : "black"}
+                                                zIndex={1}
+                                            />
+                                            {/* Ô chọn */}
+                                            <Box
+                                                position="relative"
+                                                zIndex={2}
+                                                h="30px"
+                                                display="flex"
+                                                alignItems="center"
+                                                justifyContent="center"
+                                                border={isDark ? "2px solid white" : "2px solid black"}
+                                                bg={isSelected ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                                color={isSelected ? "white" : (isDark ? "white" : "black")}
+                                                transform={isSelected ? "translate(-3px, 3px)" : "none"}
+                                                transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                                _hover={{ transform: "translate(-3px, 3px)", bg: "#38A169", color: "white" }}
+                                            >
+                                                <Text fontSize="9px" fontWeight="900" textTransform="uppercase" letterSpacing="0.5px">
+                                                    {opt.label}
+                                                </Text>
+                                            </Box>
+                                        </Box>
+                                    );
+                                })}
+                            </HStack>
+                        </Box>
+
+                        {/* Chế Độ Dinh Dưỡng */}
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Chế Độ Dinh Dưỡng
+                            </Text>
+                            <HStack spacing={2}>
+                                {TAXONOMY_OPTIONS.nutrition.map(opt => {
+                                    const isSelected = formData.nutrition_mode === opt.value;
+                                    return (
+                                        <Box
+                                            key={opt.value}
+                                            position="relative"
+                                            ml="3px"
+                                            flex={1}
+                                            cursor="pointer"
+                                            onClick={() => handleChange("nutrition_mode", opt.value)}
+                                        >
+                                            <Box
+                                                position="absolute"
+                                                top="3px" left="-3px"
+                                                w="100%" h="100%"
+                                                bg={isDark ? "white" : "black"}
+                                                zIndex={1}
+                                            />
+                                            <Box
+                                                position="relative"
+                                                zIndex={2}
+                                                h="30px"
+                                                display="flex"
+                                                alignItems="center"
+                                                justifyContent="center"
+                                                border={isDark ? "2px solid white" : "2px solid black"}
+                                                bg={isSelected ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                                color={isSelected ? "white" : (isDark ? "white" : "black")}
+                                                transform={isSelected ? "translate(-3px, 3px)" : "none"}
+                                                transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                                _hover={{ transform: "translate(-3px, 3px)", bg: "#38A169", color: "white" }}
+                                            >
+                                                <Text fontSize="9px" fontWeight="900" textTransform="uppercase" letterSpacing="0.5px">
+                                                    {opt.label}
+                                                </Text>
+                                            </Box>
+                                        </Box>
+                                    );
+                                })}
+                            </HStack>
+                        </Box>
+
+                        {/* Hình Thức Sinh Sản */}
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Hình Thức Sinh Sản
+                            </Text>
+                            <HStack spacing={2}>
+                                {TAXONOMY_OPTIONS.reproduction.map(opt => {
+                                    const isSelected = formData.reproduction_type === opt.value;
+                                    return (
+                                        <Box
+                                            key={opt.value}
+                                            position="relative"
+                                            ml="3px"
+                                            flex={1}
+                                            cursor="pointer"
+                                            onClick={() => handleChange("reproduction_type", opt.value)}
+                                        >
+                                            <Box
+                                                position="absolute"
+                                                top="3px" left="-3px"
+                                                w="100%" h="100%"
+                                                bg={isDark ? "white" : "black"}
+                                                zIndex={1}
+                                            />
+                                            <Box
+                                                position="relative"
+                                                zIndex={2}
+                                                h="30px"
+                                                display="flex"
+                                                alignItems="center"
+                                                justifyContent="center"
+                                                border={isDark ? "2px solid white" : "2px solid black"}
+                                                bg={isSelected ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                                color={isSelected ? "white" : (isDark ? "white" : "black")}
+                                                transform={isSelected ? "translate(-3px, 3px)" : "none"}
+                                                transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                                _hover={{ transform: "translate(-3px, 3px)", bg: "#38A169", color: "white" }}
+                                            >
+                                                <Text fontSize="9px" fontWeight="900" textTransform="uppercase" letterSpacing="0.5px">
+                                                    {opt.label}
+                                                </Text>
+                                            </Box>
+                                        </Box>
+                                    );
+                                })}
+                            </HStack>
+                        </Box>
+
+                    </VStack>
                 </Box>
             </Box>
         </Flex>

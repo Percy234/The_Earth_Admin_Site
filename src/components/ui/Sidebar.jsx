@@ -281,7 +281,7 @@ function SidebarContent({ links, isDark, onNavigate }) {
                         border={isDark ? "2px solid white" : "3px solid black"}
                         borderRadius="0"
                         transition="transform 0.15s ease-in-out"
-                        _hover={{ transform: "translate(-3px, 3px)" }}
+                        _hover={{ transform: "translate(-3px, 2px)" }}
                         _focusWithin={{ transform: "translate(-3px, 3px)" }}
                     >
                         <HiOutlineSearch size={15} color={isDark ? "#94a3b8" : "#475569"} />
