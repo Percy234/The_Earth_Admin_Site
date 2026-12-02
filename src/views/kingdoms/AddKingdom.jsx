@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
     Box,
     Flex,
@@ -11,12 +11,28 @@ import {
     HStack,
     Input,
     VStack,
-    Separator
+    Separator,
+    Textarea
 } from "@chakra-ui/react";
-import { LuUpload } from "react-icons/lu";
+import {
+    LuUpload,
+    LuPlus,
+    LuTrash2,
+    LuHeading,
+    LuType,
+    LuImage,
+    LuAlignLeft,
+    LuAlignCenter,
+    LuAlignRight,
+    LuBold,
+    LuItalic,
+    LuArrowUp,
+    LuArrowDown
+} from "react-icons/lu";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { TAXONOMY_OPTIONS, TAXONOMY_LEVELS } from "../../config/data.config";
+import CanvasBlock from "../../components/form/CanvasBlock";
 
 function getContrastColor(hex) {
     if (!hex) return "#FFFFFF";
@@ -40,6 +56,25 @@ export default function AddKingdom() {
     const [templateImgUrl, setTemplateImgUrl] = useState(null);
     const [templateBgUrl, setTemplateBgUrl] = useState(null);
 
+    const imgInputRef = useRef(null);
+    const bgInputRef = useRef(null);
+    const handleImageChange = (e, setImage) => {
+        const file = e.target.files[0];
+
+        if (file) {
+            setImage({
+                url: URL.createObjectURL(file),
+                name: file.name
+            });
+        }
+        e.target.value = "";
+    }
+
+    const [activeBlockIndex, setActiveBlockIndex] = useState(0);
+    const [selectedElementId, setSelectedElementId] = useState(null);
+    const blockImgInputRef = useRef(null);
+    const replaceImgInputRef = useRef(null);
+
     const [formData, setFormData] = useState({
         normal_name: "",
         science_name: "",
@@ -48,7 +83,14 @@ export default function AddKingdom() {
         nutrition_mode: "",
         reproduction_type: "",
         theme_color: "#1f2852",
-        description: []
+        description: [
+            {
+                id: `block_${Date.now()}`,
+                block_type: "canvas",
+                bg_color: "#ffffff",
+                elements: []
+            }
+        ]
     });
 
     const selectedLevel = TAXONOMY_LEVELS.find(l => l.value === formData.taxonomy_level);
@@ -56,6 +98,196 @@ export default function AddKingdom() {
     const handleChange = (field, value) => {
         setFormData(prev => ({ ...prev, [field]: value }));
     };
+
+    const handleAddBlock = () => {
+        const newBlock = {
+            id: `block_${Date.now()}`,
+            block_type: "canvas",
+            bg_color: "#ffffff",
+            elements: []
+        };
+        setFormData(prev => {
+            const nextDesc = [...prev.description, newBlock];
+            setActiveBlockIndex(nextDesc.length - 1);
+            return { ...prev, description: nextDesc };
+        });
+        setSelectedElementId(null);
+    };
+
+    const handleUpdateBlock = (index, field, value) => {
+        setFormData(prev => {
+            const nextDesc = prev.description.map((blk, idx) =>
+                idx === index ? { ...blk, [field]: value } : blk
+            );
+            return { ...prev, description: nextDesc };
+        });
+    };
+
+    const handleDeleteBlock = (index) => {
+        setFormData(prev => {
+            const nextDesc = prev.description.filter((_, idx) => idx !== index);
+            setActiveBlockIndex(prevIdx =>
+                nextDesc.length === 0 ? 0 : Math.min(prevIdx, nextDesc.length - 1)
+            );
+            return { ...prev, description: nextDesc };
+        });
+        setSelectedElementId(null);
+    };
+
+    const handleMoveBlock = (index, direction) => {
+        setFormData(prev => {
+            const targetIndex = index + direction;
+            if (targetIndex < 0 || targetIndex >= prev.description.length) return prev;
+            const nextDesc = [...prev.description];
+            const temp = nextDesc[index];
+            nextDesc[index] = nextDesc[targetIndex];
+            nextDesc[targetIndex] = temp;
+            return { ...prev, description: nextDesc };
+        });
+        setActiveBlockIndex(prevIdx => {
+            const targetIndex = index + direction;
+            if (prevIdx === index) return targetIndex;
+            if (prevIdx === targetIndex) return index;
+            return prevIdx;
+        });
+    };
+
+    const handleAddElement = (type, extra = {}) => {
+        const targetIndex = formData.description.length === 0 ? 0 : activeBlockIndex;
+        const currentElements = formData.description[targetIndex]?.elements || [];
+        const offsetY = Math.min(70, 12 + currentElements.length * 8);
+        const elementId = `el_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+        let newElement;
+        if (type === "heading") {
+            newElement = {
+                id: elementId,
+                type: "heading",
+                content: "Tiêu đề mới",
+                x: 10,
+                y: offsetY,
+                width: 50,
+                fontSize: 36,
+                color: "#0f172a",
+                fontWeight: "800",
+                fontStyle: "normal",
+                textAlign: "left"
+            };
+        } else if (type === "text") {
+            newElement = {
+                id: elementId,
+                type: "text",
+                content: "Nhập nội dung văn bản tại đây...",
+                x: 10,
+                y: offsetY,
+                width: 45,
+                fontSize: 16,
+                color: "#334155",
+                fontWeight: "400",
+                fontStyle: "normal",
+                textAlign: "left"
+            };
+        } else {
+            newElement = {
+                id: elementId,
+                type: "image",
+                url: extra.url,
+                file: extra.file,
+                fileName: extra.fileName,
+                x: 45,
+                y: offsetY,
+                width: 38,
+                height: 48,
+                borderRadius: 8,
+                objectFit: "cover"
+            };
+        }
+
+        setFormData(prev => {
+            if (prev.description.length === 0) {
+                return {
+                    ...prev,
+                    description: [
+                        {
+                            id: `block_${Date.now()}`,
+                            block_type: "canvas",
+                            bg_color: "#ffffff",
+                            elements: [newElement]
+                        }
+                    ]
+                };
+            }
+            const nextDesc = prev.description.map((blk, idx) =>
+                idx === activeBlockIndex
+                    ? { ...blk, elements: [...(blk.elements || []), newElement] }
+                    : blk
+            );
+            return { ...prev, description: nextDesc };
+        });
+
+        if (formData.description.length === 0) {
+            setActiveBlockIndex(0);
+        }
+        setSelectedElementId(elementId);
+    };
+
+    const handleBlockImageSelect = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            handleAddElement("image", {
+                url: URL.createObjectURL(file),
+                file,
+                fileName: file.name
+            });
+        }
+        e.target.value = "";
+    };
+
+    const handleUpdateElement = (blockIdx, elementId, updates) => {
+        setFormData(prev => {
+            const nextDesc = prev.description.map((blk, idx) => {
+                if (idx !== blockIdx) return blk;
+                return {
+                    ...blk,
+                    elements: (blk.elements || []).map(el =>
+                        el.id === elementId ? { ...el, ...updates } : el
+                    )
+                };
+            });
+            return { ...prev, description: nextDesc };
+        });
+    };
+
+    const handleDeleteElement = (blockIdx, elementId) => {
+        setFormData(prev => {
+            const nextDesc = prev.description.map((blk, idx) => {
+                if (idx !== blockIdx) return blk;
+                return {
+                    ...blk,
+                    elements: (blk.elements || []).filter(el => el.id !== elementId)
+                };
+            });
+            return { ...prev, description: nextDesc };
+        });
+        if (selectedElementId === elementId) {
+            setSelectedElementId(null);
+        }
+    };
+
+    const handleReplaceImageSelect = (e) => {
+        const file = e.target.files[0];
+        if (file && selectedElementId) {
+            handleUpdateElement(activeBlockIndex, selectedElementId, {
+                url: URL.createObjectURL(file),
+                file,
+                fileName: file.name
+            });
+        }
+        e.target.value = "";
+    };
+
+    const activeBlock = formData.description[activeBlockIndex];
+    const selectedElement = activeBlock?.elements?.find(el => el.id === selectedElementId) || null;
 
     useEffect(() => {
         document.title = isEdit ? "Admin | Chỉnh Sửa Giới" : "Admin | Thêm Giới Mới";
@@ -126,7 +358,7 @@ export default function AddKingdom() {
                         {templateBgUrl ? (
                             <Box
                                 as="img"
-                                src={templateBgUrl}
+                                src={templateBgUrl.url}
                                 w="100%"
                                 h="100%"
                                 objectFit="cover"
@@ -155,7 +387,7 @@ export default function AddKingdom() {
                         {templateImgUrl ? (
                             <Box
                                 as="img"
-                                src={templateImgUrl}
+                                src={templateImgUrl.url}
                                 w="100%"
                                 h="100%"
                                 objectFit="cover"
@@ -311,13 +543,32 @@ export default function AddKingdom() {
                     </Box>
                 </Box>
 
-                <Box p={6}>
+                <Box w="100%">
+                    {formData.description.map((block, index) => (
+                        <CanvasBlock
+                            key={block.id || index}
+                            block={block}
+                            index={index}
+                            totalBlocks={formData.description.length}
+                            isActive={activeBlockIndex === index}
+                            selectedElementId={selectedElementId}
+                            onSelectBlock={() => setActiveBlockIndex(index)}
+                            onSelectElement={(elId) => setSelectedElementId(elId)}
+                            onDeleteBlock={handleDeleteBlock}
+                            onMoveBlock={handleMoveBlock}
+                            onUpdateElement={(elId, updates) => handleUpdateElement(index, elId, updates)}
+                            onDeleteElement={(elId) => handleDeleteElement(index, elId)}
+                        />
+                    ))}
                 </Box>
             </Box>
 
             <Box
                 flex="2"
-                minH="100%"
+                position="sticky"
+                top="60px"
+                h="calc(100vh - 60px)"
+                overflowY="auto"
                 bg={isDark ? "#161b22" : "#ffffff"}
                 color={isDark ? "#ffffff" : "#000000"}
                 borderLeft="1px solid"
@@ -463,7 +714,6 @@ export default function AddKingdom() {
                         </Box>
                     </VStack>
 
-                    {/* 2 trường ảnh */}
                     <VStack spacing={3} align="stretch" mt={3}>
 
                         {/* Ảnh đại diện */}
@@ -494,24 +744,34 @@ export default function AddKingdom() {
                                     display="flex"
                                     alignItems="center"
                                     transition="transform 0.15s ease-in-out"
-                                    _hover={{ transform: "translate(-3px, 2Spx)" }}
+                                    _hover={{ transform: "translate(-3px, 2px)", cursor: "pointer" }}
                                     _focusWithin={{ transform: "translate(-3px, 3px)" }}
+                                    onClick={() => imgInputRef.current.click()}
                                 >
-                                    <Input
-                                        placeholder="Ảnh đại diện..."
-                                        value={templateImgUrl || ""}
-                                        onChange={e => setTemplateImgUrl(e.target.value || null)}
-                                        border="none"
-                                        outline="none"
-                                        boxShadow="none"
+                                    <Text
                                         fontSize="xs"
-                                        fontWeight="700"
-                                        color={isDark ? "white" : "black"}
-                                        px={0}
-                                        h="100%"
-                                        borderRadius="0"
-                                        _placeholder={{ color: isDark ? "gray.500" : "gray.400", fontWeight: "normal" }}
-                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                        fontWeight={templateImgUrl ? "700" : "normal"}
+                                        fontStyle={templateImgUrl ? "normal" : "italic"}
+                                        color={
+                                            templateImgUrl
+                                                ? (isDark ? "white" : "black")
+                                                : (isDark ? "gray.500" : "gray.400")
+                                        }
+                                        overflow="hidden"
+                                        whiteSpace="nowrap"
+                                        textOverflow="ellipsis"
+                                    >
+                                        {templateImgUrl
+                                            ? templateImgUrl.name
+                                            : "Chọn ảnh đại diện..."
+                                        }
+                                    </Text>
+                                    <Input
+                                        type="file"
+                                        accept="image/*"
+                                        ref={imgInputRef}
+                                        display="none"
+                                        onChange={e => handleImageChange(e, setTemplateImgUrl)}
                                     />
                                 </Box>
                             </Box>
@@ -545,24 +805,34 @@ export default function AddKingdom() {
                                     display="flex"
                                     alignItems="center"
                                     transition="transform 0.15s ease-in-out"
-                                    _hover={{ transform: "translate(-3px, 2px)" }}
+                                    _hover={{ transform: "translate(-3px, 2px)", cursor: "pointer" }}
                                     _focusWithin={{ transform: "translate(-3px, 3px)" }}
+                                    onClick={() => bgInputRef.current.click()}
                                 >
-                                    <Input
-                                        placeholder="Ảnh nền..."
-                                        value={templateBgUrl || ""}
-                                        onChange={e => setTemplateBgUrl(e.target.value || null)}
-                                        border="none"
-                                        outline="none"
-                                        boxShadow="none"
+                                    <Text
                                         fontSize="xs"
-                                        fontWeight="700"
-                                        color={isDark ? "white" : "black"}
-                                        px={0}
-                                        h="100%"
-                                        borderRadius="0"
-                                        _placeholder={{ color: isDark ? "gray.500" : "gray.400", fontWeight: "normal" }}
-                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                        fontWeight={templateBgUrl ? "700" : "normal"}
+                                        fontStyle={templateBgUrl ? "normal" : "italic"}
+                                        color={
+                                            templateBgUrl
+                                                ? (isDark ? "white" : "black")
+                                                : (isDark ? "gray.500" : "gray.400")
+                                        }
+                                        overflow="hidden"
+                                        whiteSpace="nowrap"
+                                        textOverflow="ellipsis"
+                                    >
+                                        {templateBgUrl
+                                            ? templateBgUrl.name
+                                            : "Chọn ảnh nền..."
+                                        }
+                                    </Text>
+                                    <Input
+                                        type="file"
+                                        accept="image/*"
+                                        ref={bgInputRef}
+                                        display="none"
+                                        onChange={e => handleImageChange(e, setTemplateBgUrl)}
                                     />
                                 </Box>
                             </Box>
@@ -735,6 +1005,681 @@ export default function AddKingdom() {
                         </Box>
 
                     </VStack>
+
+                    <Separator my={4} borderColor={isDark ? "whiteAlpha.200" : "gray.200"} />
+
+                    <VStack spacing={3} align="stretch">
+                        <Text
+                            fontSize="9px" fontWeight="900"
+                            textTransform="uppercase" letterSpacing="0.8px"
+                            color={isDark ? "gray.400" : "gray.500"}
+                        >
+                            Quản Lý Block
+                        </Text>
+
+                        <Box
+                            position="relative"
+                            ml="3px"
+                            w="calc(100% - 3px)"
+                            cursor="pointer"
+                            onClick={handleAddBlock}
+                        >
+                            <Box
+                                position="absolute"
+                                top="3px" left="-3px"
+                                w="100%" h="100%"
+                                bg={isDark ? "white" : "black"}
+                                zIndex={1}
+                            />
+                            <Flex
+                                position="relative"
+                                zIndex={2}
+                                h="36px"
+                                align="center"
+                                justify="center"
+                                gap={1.5}
+                                border={isDark ? "2px solid white" : "2px solid black"}
+                                bg={isDark ? "#141e33" : "white"}
+                                color={isDark ? "white" : "black"}
+                                transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                _hover={{ transform: "translate(-3px, 3px)", bg: "#38A169", color: "white" }}
+                            >
+                                <Icon as={LuPlus} boxSize={3.5} />
+                                <Text fontSize="10px" fontWeight="900" textTransform="uppercase" letterSpacing="0.5px">
+                                    Thêm Block Mới
+                                </Text>
+                            </Flex>
+                        </Box>
+
+                        {formData.description[activeBlockIndex] && (
+                            <HStack spacing={2} align="flex-end">
+                                <Box flex={1}>
+                                    <Text
+                                        fontSize="9px" fontWeight="900"
+                                        textTransform="uppercase" letterSpacing="0.8px"
+                                        color={isDark ? "gray.400" : "gray.500"}
+                                        mb={1.5}
+                                    >
+                                        Màu nền Block {activeBlockIndex + 1}
+                                    </Text>
+                                    <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                        <Box
+                                            position="absolute"
+                                            top="3px" left="-3px"
+                                            w="100%" h="100%"
+                                            bg={isDark ? "white" : "black"}
+                                            zIndex={1}
+                                        />
+                                        <Flex
+                                            position="relative"
+                                            zIndex={2}
+                                            h="34px"
+                                            px={2}
+                                            align="center"
+                                            gap={2}
+                                            border={isDark ? "2px solid white" : "2px solid black"}
+                                            bg={isDark ? "#141e33" : "white"}
+                                        >
+                                            <Input
+                                                type="color"
+                                                value={formData.description[activeBlockIndex].bg_color || "#ffffff"}
+                                                onChange={e => handleUpdateBlock(activeBlockIndex, "bg_color", e.target.value)}
+                                                w="22px"
+                                                h="22px"
+                                                p={0}
+                                                border="none"
+                                                cursor="pointer"
+                                                bg="transparent"
+                                            />
+                                            <Text fontSize="xs" fontWeight="700" fontFamily="mono">
+                                                {formData.description[activeBlockIndex].bg_color || "#ffffff"}
+                                            </Text>
+                                        </Flex>
+                                    </Box>
+                                </Box>
+
+                                <Box
+                                    position="relative"
+                                    ml="3px"
+                                    cursor="pointer"
+                                    onClick={() => handleDeleteBlock(activeBlockIndex)}
+                                    title="Xóa Block đang chọn"
+                                >
+                                    <Box
+                                        position="absolute"
+                                        top="3px" left="-3px"
+                                        w="100%" h="100%"
+                                        bg={isDark ? "white" : "black"}
+                                        zIndex={1}
+                                    />
+                                    <Flex
+                                        position="relative"
+                                        zIndex={2}
+                                        w="34px"
+                                        h="34px"
+                                        align="center"
+                                        justify="center"
+                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                        bg={isDark ? "#141e33" : "white"}
+                                        color="#E53E3E"
+                                        transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                        _hover={{ transform: "translate(-3px, 3px)", bg: "#E53E3E", color: "white" }}
+                                    >
+                                        <Icon as={LuTrash2} boxSize={4} />
+                                    </Flex>
+                                </Box>
+                            </HStack>
+                        )}
+
+                        {formData.description.length > 1 && formData.description[activeBlockIndex] && (
+                            <HStack spacing={2}>
+                                {[
+                                    {
+                                        label: "Đẩy lên",
+                                        icon: LuArrowUp,
+                                        disabled: activeBlockIndex === 0,
+                                        onClick: () => handleMoveBlock(activeBlockIndex, -1)
+                                    },
+                                    {
+                                        label: "Đẩy xuống",
+                                        icon: LuArrowDown,
+                                        disabled: activeBlockIndex >= formData.description.length - 1,
+                                        onClick: () => handleMoveBlock(activeBlockIndex, 1)
+                                    }
+                                ].map((moveBtn) => (
+                                    <Box
+                                        key={moveBtn.label}
+                                        position="relative"
+                                        ml="3px"
+                                        flex={1}
+                                        opacity={moveBtn.disabled ? 0.45 : 1}
+                                        cursor={moveBtn.disabled ? "not-allowed" : "pointer"}
+                                        onClick={() => {
+                                            if (!moveBtn.disabled) moveBtn.onClick();
+                                        }}
+                                    >
+                                        <Box
+                                            position="absolute"
+                                            top="3px" left="-3px"
+                                            w="100%" h="100%"
+                                            bg={isDark ? "white" : "black"}
+                                            zIndex={1}
+                                        />
+                                        <Flex
+                                            position="relative"
+                                            zIndex={2}
+                                            h="32px"
+                                            align="center"
+                                            justify="center"
+                                            gap={1}
+                                            border={isDark ? "2px solid white" : "2px solid black"}
+                                            bg={isDark ? "#141e33" : "white"}
+                                            color={isDark ? "white" : "black"}
+                                            transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                            _hover={moveBtn.disabled ? undefined : { transform: "translate(-3px, 3px)", bg: "#38A169", color: "white" }}
+                                        >
+                                            <Icon as={moveBtn.icon} boxSize={3.5} />
+                                            <Text fontSize="9px" fontWeight="900" textTransform="uppercase" letterSpacing="0.4px">
+                                                {moveBtn.label}
+                                            </Text>
+                                        </Flex>
+                                    </Box>
+                                ))}
+                            </HStack>
+                        )}
+
+                        <Box pt={1}>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Thêm Phần Tử Vào Block
+                            </Text>
+                            <Input
+                                type="file"
+                                accept="image/*"
+                                ref={blockImgInputRef}
+                                display="none"
+                                onChange={handleBlockImageSelect}
+                            />
+                            <HStack spacing={2}>
+                                {[
+                                    { label: "Tiêu đề", icon: LuHeading, onClick: () => handleAddElement("heading") },
+                                    { label: "Văn bản", icon: LuType, onClick: () => handleAddElement("text") },
+                                    { label: "Ảnh", icon: LuImage, onClick: () => blockImgInputRef.current?.click() }
+                                ].map((btn) => (
+                                    <Box
+                                        key={btn.label}
+                                        position="relative"
+                                        ml="3px"
+                                        flex={1}
+                                        cursor="pointer"
+                                        onClick={btn.onClick}
+                                    >
+                                        <Box
+                                            position="absolute"
+                                            top="3px" left="-3px"
+                                            w="100%" h="100%"
+                                            bg={isDark ? "white" : "black"}
+                                            zIndex={1}
+                                        />
+                                        <Flex
+                                            position="relative"
+                                            zIndex={2}
+                                            h="36px"
+                                            px={1}
+                                            align="center"
+                                            justify="center"
+                                            gap={1}
+                                            border={isDark ? "2px solid white" : "2px solid black"}
+                                            bg={isDark ? "#141e33" : "white"}
+                                            color={isDark ? "white" : "black"}
+                                            transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                            _hover={{ transform: "translate(-3px, 3px)", bg: "#38A169", color: "white" }}
+                                        >
+                                            <Icon as={btn.icon} boxSize={3.5} />
+                                            <Text fontSize="9px" fontWeight="900" textTransform="uppercase" letterSpacing="0.4px">
+                                                {btn.label}
+                                            </Text>
+                                        </Flex>
+                                    </Box>
+                                ))}
+                            </HStack>
+                        </Box>
+                    </VStack>
+
+                    {selectedElement && (
+                        <>
+                            <Separator my={4} borderColor={isDark ? "whiteAlpha.200" : "gray.200"} />
+
+                            <VStack spacing={3} align="stretch">
+                                <Flex align="center" justify="space-between">
+                                    <Text
+                                        fontSize="9px" fontWeight="900"
+                                        textTransform="uppercase" letterSpacing="0.8px"
+                                        color="#38A169"
+                                    >
+                                        Chỉnh Sửa: {selectedElement.type === "heading" ? "Tiêu đề" : selectedElement.type === "text" ? "Văn bản" : "Hình ảnh"}
+                                    </Text>
+                                    <Box
+                                        as="button"
+                                        type="button"
+                                        px={2}
+                                        py={0.5}
+                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                        bg={isDark ? "#141e33" : "white"}
+                                        color="#E53E3E"
+                                        fontSize="9px"
+                                        fontWeight="900"
+                                        textTransform="uppercase"
+                                        cursor="pointer"
+                                        _hover={{ bg: "#E53E3E", color: "white" }}
+                                        onClick={() => handleDeleteElement(activeBlockIndex, selectedElement.id)}
+                                    >
+                                        Xóa
+                                    </Box>
+                                </Flex>
+
+                                {(selectedElement.type === "heading" || selectedElement.type === "text") ? (
+                                    <>
+                                        <Box>
+                                            <Text
+                                                fontSize="9px" fontWeight="900"
+                                                textTransform="uppercase" letterSpacing="0.8px"
+                                                color={isDark ? "gray.400" : "gray.500"}
+                                                mb={1.5}
+                                            >
+                                                Nội dung
+                                            </Text>
+                                            <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                                <Box
+                                                    position="absolute"
+                                                    top="3px" left="-3px"
+                                                    w="100%" h="100%"
+                                                    bg={isDark ? "white" : "black"}
+                                                    zIndex={1}
+                                                />
+                                                <Box
+                                                    position="relative"
+                                                    zIndex={2}
+                                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                                    bg={isDark ? "#141e33" : "white"}
+                                                    p={2}
+                                                >
+                                                    <Textarea
+                                                        value={selectedElement.content || ""}
+                                                        onChange={(e) => handleUpdateElement(activeBlockIndex, selectedElement.id, { content: e.target.value })}
+                                                        rows={3}
+                                                        p={0}
+                                                        border="none"
+                                                        outline="none"
+                                                        boxShadow="none"
+                                                        fontSize="xs"
+                                                        fontWeight="600"
+                                                        borderRadius="0"
+                                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                                    />
+                                                </Box>
+                                            </Box>
+                                        </Box>
+
+                                        <HStack spacing={2}>
+                                            <Box flex={1}>
+                                                <Text
+                                                    fontSize="9px" fontWeight="900"
+                                                    textTransform="uppercase" letterSpacing="0.8px"
+                                                    color={isDark ? "gray.400" : "gray.500"}
+                                                    mb={1.5}
+                                                >
+                                                    Cỡ chữ (px)
+                                                </Text>
+                                                <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                                    <Box
+                                                        position="absolute"
+                                                        top="3px" left="-3px"
+                                                        w="100%" h="100%"
+                                                        bg={isDark ? "white" : "black"}
+                                                        zIndex={1}
+                                                    />
+                                                    <Box
+                                                        position="relative"
+                                                        zIndex={2}
+                                                        h="34px"
+                                                        px={2}
+                                                        display="flex"
+                                                        alignItems="center"
+                                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                                        bg={isDark ? "#141e33" : "white"}
+                                                    >
+                                                        <Input
+                                                            type="number"
+                                                            min={10}
+                                                            max={120}
+                                                            value={selectedElement.fontSize || 16}
+                                                            onChange={(e) => handleUpdateElement(activeBlockIndex, selectedElement.id, { fontSize: Number(e.target.value) || 12 })}
+                                                            border="none"
+                                                            outline="none"
+                                                            boxShadow="none"
+                                                            p={0}
+                                                            h="100%"
+                                                            fontSize="xs"
+                                                            fontWeight="700"
+                                                            _focus={{ boxShadow: "none", outline: "none" }}
+                                                        />
+                                                    </Box>
+                                                </Box>
+                                            </Box>
+
+                                            <Box flex={1}>
+                                                <Text
+                                                    fontSize="9px" fontWeight="900"
+                                                    textTransform="uppercase" letterSpacing="0.8px"
+                                                    color={isDark ? "gray.400" : "gray.500"}
+                                                    mb={1.5}
+                                                >
+                                                    Màu chữ
+                                                </Text>
+                                                <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                                    <Box
+                                                        position="absolute"
+                                                        top="3px" left="-3px"
+                                                        w="100%" h="100%"
+                                                        bg={isDark ? "white" : "black"}
+                                                        zIndex={1}
+                                                    />
+                                                    <Flex
+                                                        position="relative"
+                                                        zIndex={2}
+                                                        h="34px"
+                                                        px={2}
+                                                        align="center"
+                                                        gap={2}
+                                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                                        bg={isDark ? "#141e33" : "white"}
+                                                    >
+                                                        <Input
+                                                            type="color"
+                                                            value={selectedElement.color || "#0f172a"}
+                                                            onChange={(e) => handleUpdateElement(activeBlockIndex, selectedElement.id, { color: e.target.value })}
+                                                            w="20px"
+                                                            h="20px"
+                                                            p={0}
+                                                            border="none"
+                                                            cursor="pointer"
+                                                            bg="transparent"
+                                                        />
+                                                        <Text fontSize="10px" fontWeight="700" fontFamily="mono">
+                                                            {selectedElement.color || "#0f172a"}
+                                                        </Text>
+                                                    </Flex>
+                                                </Box>
+                                            </Box>
+                                        </HStack>
+
+                                        <Box>
+                                            <Text
+                                                fontSize="9px" fontWeight="900"
+                                                textTransform="uppercase" letterSpacing="0.8px"
+                                                color={isDark ? "gray.400" : "gray.500"}
+                                                mb={1.5}
+                                            >
+                                                Định dạng & Căn lề
+                                            </Text>
+                                            <HStack spacing={1.5}>
+                                                {[
+                                                    { value: "left", icon: LuAlignLeft },
+                                                    { value: "center", icon: LuAlignCenter },
+                                                    { value: "right", icon: LuAlignRight }
+                                                ].map((alignOpt) => {
+                                                    const active = (selectedElement.textAlign || "left") === alignOpt.value;
+                                                    return (
+                                                        <Flex
+                                                            key={alignOpt.value}
+                                                            flex={1}
+                                                            h="30px"
+                                                            align="center"
+                                                            justify="center"
+                                                            cursor="pointer"
+                                                            border={isDark ? "2px solid white" : "2px solid black"}
+                                                            bg={active ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                                            color={active ? "white" : (isDark ? "white" : "black")}
+                                                            onClick={() => handleUpdateElement(activeBlockIndex, selectedElement.id, { textAlign: alignOpt.value })}
+                                                        >
+                                                            <Icon as={alignOpt.icon} boxSize={3.5} />
+                                                        </Flex>
+                                                    );
+                                                })}
+
+                                                <Flex
+                                                    flex={1}
+                                                    h="30px"
+                                                    align="center"
+                                                    justify="center"
+                                                    cursor="pointer"
+                                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                                    bg={Number(selectedElement.fontWeight) >= 700 ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                                    color={Number(selectedElement.fontWeight) >= 700 ? "white" : (isDark ? "white" : "black")}
+                                                    onClick={() => handleUpdateElement(activeBlockIndex, selectedElement.id, {
+                                                        fontWeight: Number(selectedElement.fontWeight) >= 700 ? "400" : "800"
+                                                    })}
+                                                >
+                                                    <Icon as={LuBold} boxSize={3.5} />
+                                                </Flex>
+
+                                                <Flex
+                                                    flex={1}
+                                                    h="30px"
+                                                    align="center"
+                                                    justify="center"
+                                                    cursor="pointer"
+                                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                                    bg={selectedElement.fontStyle === "italic" ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                                    color={selectedElement.fontStyle === "italic" ? "white" : (isDark ? "white" : "black")}
+                                                    onClick={() => handleUpdateElement(activeBlockIndex, selectedElement.id, {
+                                                        fontStyle: selectedElement.fontStyle === "italic" ? "normal" : "italic"
+                                                    })}
+                                                >
+                                                    <Icon as={LuItalic} boxSize={3.5} />
+                                                </Flex>
+                                            </HStack>
+                                        </Box>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Box>
+                                            <Text
+                                                fontSize="9px" fontWeight="900"
+                                                textTransform="uppercase" letterSpacing="0.8px"
+                                                color={isDark ? "gray.400" : "gray.500"}
+                                                mb={1.5}
+                                            >
+                                                Hình ảnh đang chọn
+                                            </Text>
+                                            <Input
+                                                type="file"
+                                                accept="image/*"
+                                                ref={replaceImgInputRef}
+                                                display="none"
+                                                onChange={handleReplaceImageSelect}
+                                            />
+                                            <Box
+                                                position="relative"
+                                                ml="3px"
+                                                w="calc(100% - 3px)"
+                                                cursor="pointer"
+                                                onClick={() => replaceImgInputRef.current?.click()}
+                                            >
+                                                <Box
+                                                    position="absolute"
+                                                    top="3px" left="-3px"
+                                                    w="100%" h="100%"
+                                                    bg={isDark ? "white" : "black"}
+                                                    zIndex={1}
+                                                />
+                                                <Flex
+                                                    position="relative"
+                                                    zIndex={2}
+                                                    h="34px"
+                                                    px={2.5}
+                                                    align="center"
+                                                    justify="space-between"
+                                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                                    bg={isDark ? "#141e33" : "white"}
+                                                >
+                                                    <Text fontSize="xs" fontWeight="700" isTruncated>
+                                                        {selectedElement.fileName || "Đổi hình ảnh..."}
+                                                    </Text>
+                                                    <Text fontSize="9px" fontWeight="900" color="#38A169" textTransform="uppercase" flexShrink={0} ml={2}>
+                                                        Đổi ảnh
+                                                    </Text>
+                                                </Flex>
+                                            </Box>
+                                        </Box>
+
+                                        <HStack spacing={2}>
+                                            <Box flex={1}>
+                                                <Text
+                                                    fontSize="9px" fontWeight="900"
+                                                    textTransform="uppercase" letterSpacing="0.8px"
+                                                    color={isDark ? "gray.400" : "gray.500"}
+                                                    mb={1.5}
+                                                >
+                                                    Bo góc (px)
+                                                </Text>
+                                                <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                                    <Box
+                                                        position="absolute"
+                                                        top="3px" left="-3px"
+                                                        w="100%" h="100%"
+                                                        bg={isDark ? "white" : "black"}
+                                                        zIndex={1}
+                                                    />
+                                                    <Box
+                                                        position="relative"
+                                                        zIndex={2}
+                                                        h="34px"
+                                                        px={2}
+                                                        display="flex"
+                                                        alignItems="center"
+                                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                                        bg={isDark ? "#141e33" : "white"}
+                                                    >
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            max={200}
+                                                            value={selectedElement.borderRadius ?? 0}
+                                                            onChange={(e) => handleUpdateElement(activeBlockIndex, selectedElement.id, { borderRadius: Math.max(0, Number(e.target.value) || 0) })}
+                                                            border="none"
+                                                            outline="none"
+                                                            boxShadow="none"
+                                                            p={0}
+                                                            h="100%"
+                                                            fontSize="xs"
+                                                            fontWeight="700"
+                                                            _focus={{ boxShadow: "none", outline: "none" }}
+                                                        />
+                                                    </Box>
+                                                </Box>
+                                            </Box>
+
+                                            <Box flex={1}>
+                                                <Text
+                                                    fontSize="9px" fontWeight="900"
+                                                    textTransform="uppercase" letterSpacing="0.8px"
+                                                    color={isDark ? "gray.400" : "gray.500"}
+                                                    mb={1.5}
+                                                >
+                                                    Hiển thị
+                                                </Text>
+                                                <HStack spacing={1}>
+                                                    {[
+                                                        { value: "cover", label: "Cover" },
+                                                        { value: "contain", label: "Contain" }
+                                                    ].map((fitOpt) => {
+                                                        const active = (selectedElement.objectFit || "cover") === fitOpt.value;
+                                                        return (
+                                                            <Flex
+                                                                key={fitOpt.value}
+                                                                flex={1}
+                                                                h="34px"
+                                                                align="center"
+                                                                justify="center"
+                                                                cursor="pointer"
+                                                                border={isDark ? "2px solid white" : "2px solid black"}
+                                                                bg={active ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                                                color={active ? "white" : (isDark ? "white" : "black")}
+                                                                onClick={() => handleUpdateElement(activeBlockIndex, selectedElement.id, { objectFit: fitOpt.value })}
+                                                            >
+                                                                <Text fontSize="9px" fontWeight="900" textTransform="uppercase">
+                                                                    {fitOpt.label}
+                                                                </Text>
+                                                            </Flex>
+                                                        );
+                                                    })}
+                                                </HStack>
+                                            </Box>
+                                        </HStack>
+                                    </>
+                                )}
+
+                                <Box>
+                                    <Text
+                                        fontSize="9px" fontWeight="900"
+                                        textTransform="uppercase" letterSpacing="0.8px"
+                                        color={isDark ? "gray.400" : "gray.500"}
+                                        mb={1.5}
+                                    >
+                                        Vị trí & Kích thước (%)
+                                    </Text>
+                                    <Grid templateColumns={selectedElement.type === "image" ? "repeat(4, 1fr)" : "repeat(3, 1fr)"} gap={1.5}>
+                                        {[
+                                            { label: "X", key: "x", max: 100 },
+                                            { label: "Y", key: "y", max: 100 },
+                                            { label: "Rộng", key: "width", max: 100 },
+                                            ...(selectedElement.type === "image" ? [{ label: "Cao", key: "height", max: 100 }] : [])
+                                        ].map((metric) => (
+                                            <Box key={metric.key}>
+                                                <Text fontSize="8px" fontWeight="800" color="gray.500" mb={0.5}>
+                                                    {metric.label}
+                                                </Text>
+                                                <Box
+                                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                                    bg={isDark ? "#141e33" : "white"}
+                                                    px={1.5}
+                                                    h="30px"
+                                                    display="flex"
+                                                    alignItems="center"
+                                                >
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        max={metric.max}
+                                                        step={0.5}
+                                                        value={selectedElement[metric.key] ?? 0}
+                                                        onChange={(e) => {
+                                                            const val = Math.max(0, Math.min(metric.max, Number(e.target.value) || 0));
+                                                            handleUpdateElement(activeBlockIndex, selectedElement.id, { [metric.key]: val });
+                                                        }}
+                                                        border="none"
+                                                        outline="none"
+                                                        boxShadow="none"
+                                                        p={0}
+                                                        h="100%"
+                                                        fontSize="11px"
+                                                        fontWeight="700"
+                                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                                    />
+                                                </Box>
+                                            </Box>
+                                        ))}
+                                    </Grid>
+                                </Box>
+                            </VStack>
+                        </>
+                    )}
                 </Box>
             </Box>
         </Flex>
