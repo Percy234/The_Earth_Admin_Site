@@ -31,18 +31,32 @@ export default function MainLayout() {
     const [searchParams, setSearchParams] = useSearchParams();
     const searchKeyword = searchParams.get('search') || '';
 
-    const handleSearchChange = (value) => {
+    const handleSearchChange = (value, tab) => {
+        if (tab) {
+            const params = new URLSearchParams();
+            params.set('tab', tab);
+            if (value) params.set('search', value);
+            navigate(`/kingdoms/manage?${params.toString()}`);
+            return;
+        }
         if (location.pathname !== '/kingdoms/manage') {
             navigate(`/kingdoms/manage?search=${encodeURIComponent(value)}`);
         } else {
-            setSearchParams(value ? { search: value } : {});
+            const nextParams = new URLSearchParams(searchParams);
+            if (value) nextParams.set('search', value);
+            else nextParams.delete('search');
+            setSearchParams(nextParams);
         }
     };
 
     return (
         <Box minH="100vh" bg={isDark ? '#141e33' : '#f5f7fb'}>
             <Box display="flex" minH="100vh">
-                <Sidebar links={links} />
+                <Sidebar
+                    links={links}
+                    searchValue={searchKeyword}
+                    onSearchChange={handleSearchChange}
+                />
 
                 <Box flex="1" minW="0" ml={{ base: 0, md: '240px' }} display="flex" flexDirection="column">
                     <Box
@@ -55,11 +69,7 @@ export default function MainLayout() {
                         borderBottom="1px solid"
                         borderColor={isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)'}
                     >
-                        <TopNavbar
-                            searchValue={searchKeyword}
-                            onSearchChange={handleSearchChange}
-                            searchPlaceholder="Tìm kiếm..."
-                        />
+                        <TopNavbar />
                     </Box>
 
                     {/* Spacer to push content down below the fixed header */}

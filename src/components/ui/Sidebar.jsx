@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import {
     Box,
     Text,
@@ -9,6 +9,7 @@ import {
     Input,
     Icon,
     IconButton,
+    Spinner,
     useDisclosure,
 } from '@chakra-ui/react';
 
@@ -16,6 +17,32 @@ import { LuMenu, LuChevronDown, LuChevronRight } from "react-icons/lu";
 import { HiOutlineSearch } from "react-icons/hi";
 import { NavLink, useLocation } from 'react-router-dom';
 import { useTheme } from 'next-themes';
+import KINGDOM_API from '../../services/kingdom.api';
+import PHYLUM_API from '../../services/phylum.api';
+import CLASS_API from '../../services/class.api';
+import ORDER_API from '../../services/order.api';
+import FAMILY_API from '../../services/family.api';
+import GENUS_API from '../../services/genus.api';
+import SPECIES_API from '../../services/species.api';
+import APP_CONFIG from '../../config/app.config';
+
+const TAXONOMY_SEARCH_SOURCES = [
+    { levelKey: 'species', levelLabel: 'Loài', api: SPECIES_API },
+    { levelKey: 'genus', levelLabel: 'Chi', api: GENUS_API },
+    { levelKey: 'family', levelLabel: 'Họ', api: FAMILY_API },
+    { levelKey: 'order', levelLabel: 'Bộ', api: ORDER_API },
+    { levelKey: 'class', levelLabel: 'Lớp', api: CLASS_API },
+    { levelKey: 'phylum', levelLabel: 'Ngành', api: PHYLUM_API },
+    { levelKey: 'kingdom', levelLabel: 'Giới', api: KINGDOM_API },
+];
+
+const resolveImageUrl = (url) => {
+    if (!url) return '';
+    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:')) {
+        return url;
+    }
+    return `${APP_CONFIG.BASE_API}/${url}`;
+};
 
 const GREEN_500 = "#38A169";
 
@@ -224,18 +251,102 @@ function NeoBrutalistNavItem({ link, isDark, onNavigate, searchTerm }) {
     );
 }
 
-function SidebarContent({ links, isDark, onNavigate }) {
-    const [searchTerm, setSearchTerm] = useState('');
+function SidebarContent({ links, isDark, onNavigate, searchValue = '', onSearchChange }) {
+    const location = useLocation();
+    const [inputValue, setInputValue] = useState(searchValue);
+    const [allItems, setAllItems] = useState([]);
+    const [isLoading, setIsLoading] = useState(false);
+    const [isOpenSuggestions, setIsOpenSuggestions] = useState(false);
+    const hasLoadedRef = useRef(false);
+    const searchContainerRef = useRef(null);
 
-    const filteredLinks = useMemo(() => {
-        if (!searchTerm.trim()) return links;
-        const q = searchTerm.toLowerCase().trim();
-        return links.filter(link => {
-            if (link.name.toLowerCase().includes(q)) return true;
-            if (link.subLinks?.some(sub => sub.name.toLowerCase().includes(q))) return true;
-            return false;
-        });
-    }, [links, searchTerm]);
+    useEffect(() => {
+        setInputValue(searchValue);
+    }, [searchValue]);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (searchContainerRef.current && !searchContainerRef.current.contains(event.target)) {
+                setIsOpenSuggestions(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const fetchAllTaxonomy = async () => {
+        if (hasLoadedRef.current || isLoading) return;
+        setIsLoading(true);
+        try {
+            const results = await Promise.allSettled(
+                TAXONOMY_SEARCH_SOURCES.map((src) => src.api.getAll())
+            );
+            const merged = [];
+            results.forEach((result, idx) => {
+                if (result.status !== 'fulfilled') return;
+                const payload = result.value?.data || result.value;
+                if (!Array.isArray(payload)) return;
+                const { levelKey, levelLabel } = TAXONOMY_SEARCH_SOURCES[idx];
+                payload.forEach((item) => {
+                    merged.push({
+                        ...item,
+                        levelKey,
+                        levelLabel,
+                    });
+                });
+            });
+            setAllItems(merged);
+            hasLoadedRef.current = true;
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const handleInputChange = (e) => {
+        const value = e.target.value;
+        setInputValue(value);
+        setIsOpenSuggestions(true);
+        fetchAllTaxonomy();
+        if (location.pathname === '/kingdoms/manage' && onSearchChange) {
+            onSearchChange(value);
+        }
+    };
+
+    const handleInputFocus = () => {
+        setIsOpenSuggestions(true);
+        fetchAllTaxonomy();
+    };
+
+    const handleSuggestionClick = (item) => {
+        setInputValue(item.normal_name || '');
+        setIsOpenSuggestions(false);
+        if (onSearchChange) {
+            onSearchChange(item.normal_name || '', item.levelKey);
+        }
+        onNavigate?.();
+    };
+
+    const handleKeyDown = (e) => {
+        if (e.key === 'Enter') {
+            setIsOpenSuggestions(false);
+            if (onSearchChange) {
+                onSearchChange(inputValue);
+            }
+            onNavigate?.();
+        }
+    };
+
+    const filteredResults = useMemo(() => {
+        const query = inputValue.toLowerCase().trim();
+        if (!query) return [];
+        return allItems
+            .filter((item) => {
+                const normalName = (item.normal_name || '').toLowerCase();
+                const scienceName = (item.science_name || '').toLowerCase();
+                return normalName.includes(query) || scienceName.includes(query);
+            })
+            .slice(0, 12);
+    }, [allItems, inputValue]);
 
     return (
         <Box
@@ -260,8 +371,7 @@ function SidebarContent({ links, isDark, onNavigate }) {
                     Điều hướng
                 </Text>
 
-                {/* Quick Search Bar matching User Site style */}
-                <Box position="relative" mb={3} ml="4px" w="calc(100% - 6px)">
+                <Box ref={searchContainerRef} position="relative" mb={3} ml="4px" w="calc(100% - 6px)">
                     <Box
                         position="absolute"
                         top="3px"
@@ -286,9 +396,11 @@ function SidebarContent({ links, isDark, onNavigate }) {
                     >
                         <HiOutlineSearch size={15} color={isDark ? "#94a3b8" : "#475569"} />
                         <Input
-                            placeholder="Tìm kiếm nhanh..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
+                            placeholder="Tìm loài, chi, họ..."
+                            value={inputValue}
+                            onChange={handleInputChange}
+                            onFocus={handleInputFocus}
+                            onKeyDown={handleKeyDown}
                             border="none"
                             outline="none"
                             boxShadow="none"
@@ -301,21 +413,106 @@ function SidebarContent({ links, isDark, onNavigate }) {
                             _placeholder={{ color: isDark ? "gray.500" : "gray.400", fontWeight: "normal" }}
                             _focus={{ boxShadow: "none", outline: "none" }}
                         />
+                        {isLoading && <Spinner size="xs" color={isDark ? "white" : "black"} />}
                     </Flex>
+
+                    {isOpenSuggestions && inputValue.trim().length > 0 && (
+                        <Box
+                            position="absolute"
+                            top="calc(100% + 6px)"
+                            left={0}
+                            right={0}
+                            bg={isDark ? '#141e33' : '#ffffff'}
+                            border={isDark ? "2px solid white" : "2px solid black"}
+                            boxShadow={isDark ? "3px 3px 0px white" : "3px 3px 0px black"}
+                            maxH="280px"
+                            overflowY="auto"
+                            zIndex={150}
+                            py={1}
+                        >
+                            {isLoading ? (
+                                <Flex align="center" justify="center" p={3}>
+                                    <Spinner size="xs" mr={2} />
+                                    <Text fontSize="xs" color="gray.400">Đang tải...</Text>
+                                </Flex>
+                            ) : filteredResults.length > 0 ? (
+                                filteredResults.map((item) => {
+                                    const itemId = item._id || item.id;
+                                    return (
+                                        <Flex
+                                            key={`${item.levelKey}-${itemId}`}
+                                            align="center"
+                                            gap={2.5}
+                                            px={2.5}
+                                            py={2}
+                                            cursor="pointer"
+                                            _hover={{ bg: GREEN_500, color: 'white' }}
+                                            onClick={() => handleSuggestionClick(item)}
+                                        >
+                                            <Box
+                                                w="24px"
+                                                h="24px"
+                                                overflow="hidden"
+                                                bg="gray.200"
+                                                border="1px solid black"
+                                                flexShrink={0}
+                                            >
+                                                {item.thumbnail_url ? (
+                                                    <Image
+                                                        src={resolveImageUrl(item.thumbnail_url)}
+                                                        alt=""
+                                                        w="100%"
+                                                        h="100%"
+                                                        objectFit="cover"
+                                                    />
+                                                ) : (
+                                                    <Box w="100%" h="100%" bg={item.theme_color || "gray.400"} />
+                                                )}
+                                            </Box>
+                                            <Box minW={0} flex={1}>
+                                                <Text fontSize="xs" fontWeight="700" isTruncated>
+                                                    {item.normal_name}
+                                                </Text>
+                                                <Text fontSize="10px" opacity={0.75} fontStyle="italic" isTruncated>
+                                                    {item.science_name}
+                                                </Text>
+                                            </Box>
+                                            <Box
+                                                px={1.5}
+                                                py={0.5}
+                                                bg={isDark ? "white" : "black"}
+                                                color={isDark ? "black" : "white"}
+                                                fontSize="8px"
+                                                fontWeight="900"
+                                                textTransform="uppercase"
+                                                flexShrink={0}
+                                            >
+                                                {item.levelLabel}
+                                            </Box>
+                                        </Flex>
+                                    );
+                                })
+                            ) : (
+                                <Box px={3} py={3} textAlign="center">
+                                    <Text fontSize="xs" color="gray.400">
+                                        Không tìm thấy kết quả
+                                    </Text>
+                                </Box>
+                            )}
+                        </Box>
+                    )}
                 </Box>
 
-                {/* Divider Line */}
                 <Box h="1px" bg={isDark ? "rgba(255,255,255,0.15)" : "#e2e8f0"} mb={3.5} />
 
-                {/* Navigation Items in Neo-Brutalist Card Style */}
                 <VStack spacing={0} align="stretch">
-                    {filteredLinks.map((link, idx) => (
+                    {links.map((link, idx) => (
                         <NeoBrutalistNavItem
                             key={link.path || link.name || idx}
                             link={link}
                             isDark={isDark}
                             onNavigate={onNavigate}
-                            searchTerm={searchTerm}
+                            searchTerm=""
                         />
                     ))}
                 </VStack>
@@ -324,7 +521,7 @@ function SidebarContent({ links, isDark, onNavigate }) {
     );
 }
 
-export default function Sidebar({ links }) {
+export default function Sidebar({ links, searchValue = '', onSearchChange }) {
     const { theme } = useTheme();
     const isDark = theme === 'dark';
 
@@ -367,6 +564,8 @@ export default function Sidebar({ links }) {
                 <SidebarContent
                     links={links}
                     isDark={isDark}
+                    searchValue={searchValue}
+                    onSearchChange={onSearchChange}
                 />
             </Box>
 
@@ -384,6 +583,8 @@ export default function Sidebar({ links }) {
                     links={links}
                     isDark={isDark}
                     onNavigate={onClose}
+                    searchValue={searchValue}
+                    onSearchChange={onSearchChange}
                 />
             </Box>
 

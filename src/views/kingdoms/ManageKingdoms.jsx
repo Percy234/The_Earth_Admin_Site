@@ -35,7 +35,14 @@ export default function ManageKingdoms() {
     const [speciesList, setSpeciesList] = useState([]);
     const [searchParams] = useSearchParams();
     const searchKeyword = searchParams.get("search") || "";
+    const tabParam = searchParams.get("tab");
     const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        if (tabParam && ["kingdom", "phylum", "class", "order", "family", "genus", "species"].includes(tabParam)) {
+            setActiveTab(tabParam);
+        }
+    }, [tabParam]);
 
     useEffect(() => {
         document.title = "Admin | Danh Sách Phân Loài";
@@ -229,13 +236,20 @@ export default function ManageKingdoms() {
                 </Heading>
             </Box>
 
-            {/* Custom Tab Selector */}
-            <HStack gap={3} mb={6} flexWrap="wrap" borderBottom={isDark ? "2px solid rgba(255,255,255,0.15)" : "3px solid black"} pb={4}>
+            <Grid
+                templateColumns={{ base: "repeat(2, 1fr)", sm: "repeat(4, 1fr)", md: "repeat(7, 1fr)" }}
+                gap={3}
+                mb={6}
+                borderBottom={isDark ? "2px solid rgba(255,255,255,0.15)" : "3px solid black"}
+                pb={4}
+            >
                 {tabs.map((tab) => {
                     const isActive = activeTab === tab.key;
                     return (
                         <Button
                             key={tab.key}
+                            w="100%"
+                            h="40px"
                             borderRadius="0"
                             border={isDark ? "2px solid white" : "2px solid black"}
                             bg={isActive ? "#38A169" : (isDark ? "#141e33" : "white")}
@@ -257,7 +271,7 @@ export default function ManageKingdoms() {
                         </Button>
                     );
                 })}
-            </HStack>
+            </Grid>
 
             {isLoading ? (
                 <Box textAlign="center" py={12}>

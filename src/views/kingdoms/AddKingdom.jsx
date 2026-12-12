@@ -27,12 +27,61 @@ import {
     LuBold,
     LuItalic,
     LuArrowUp,
-    LuArrowDown
+    LuArrowDown,
+    LuSave,
+    LuGrid3X3,
+    LuMagnet,
+    LuCopy,
+    LuAlignHorizontalJustifyCenter,
+    LuAlignVerticalJustifyCenter
 } from "react-icons/lu";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { TAXONOMY_OPTIONS, TAXONOMY_LEVELS } from "../../config/data.config";
+import APP_CONFIG from "../../config/app.config";
+import KINGDOM_API from "../../services/kingdom.api";
+import { toaster } from "../../components/ui/Toaster";
 import CanvasBlock from "../../components/form/CanvasBlock";
+
+const resolveMediaUrl = (url) => {
+    if (!url) return "";
+    if (url.startsWith("http") || url.startsWith("blob:")) return url;
+    return `${APP_CONFIG.BASE_API}/${url}`;
+};
+
+const createDefaultBlock = () => ({
+    id: `block_${Date.now()}`,
+    block_type: "canvas",
+    bg_color: "#ffffff",
+    height: 680,
+    elements: []
+});
+
+const normalizeHexColor = (val, fallback) => {
+    if (typeof val !== "string") return fallback;
+    const trimmed = val.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+    if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+        return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+    }
+    return fallback;
+};
+
+const rescaleElementsForHeight = (elements, oldHeight, newHeight) => {
+    if (!Array.isArray(elements) || !oldHeight || !newHeight || oldHeight === newHeight) {
+        return elements || [];
+    }
+    const ratio = oldHeight / newHeight;
+    return elements.map((el) => {
+        if (el.type === "image") {
+            const nextH = Math.max(4, Math.min(100, +((el.height ?? 30) * ratio).toFixed(2)));
+            const nextY = Math.max(0, Math.min(100 - nextH, +((el.y ?? 0) * ratio).toFixed(2)));
+            return { ...el, y: nextY, height: nextH };
+        }
+        const nextY = Math.max(0, Math.min(95, +((el.y ?? 0) * ratio).toFixed(2)));
+        return { ...el, y: nextY };
+    });
+};
 
 function getContrastColor(hex) {
     if (!hex) return "#FFFFFF";
@@ -64,7 +113,8 @@ export default function AddKingdom() {
         if (file) {
             setImage({
                 url: URL.createObjectURL(file),
-                name: file.name
+                name: file.name,
+                file
             });
         }
         e.target.value = "";
@@ -72,6 +122,10 @@ export default function AddKingdom() {
 
     const [activeBlockIndex, setActiveBlockIndex] = useState(0);
     const [selectedElementId, setSelectedElementId] = useState(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [blockHeightInput, setBlockHeightInput] = useState("680");
+    const [showGrid, setShowGrid] = useState(false);
+    const [snapEnabled, setSnapEnabled] = useState(true);
     const blockImgInputRef = useRef(null);
     const replaceImgInputRef = useRef(null);
 
@@ -83,14 +137,9 @@ export default function AddKingdom() {
         nutrition_mode: "",
         reproduction_type: "",
         theme_color: "#1f2852",
-        description: [
-            {
-                id: `block_${Date.now()}`,
-                block_type: "canvas",
-                bg_color: "#ffffff",
-                elements: []
-            }
-        ]
+        thumbnail_url: null,
+        background_url: null,
+        description: [createDefaultBlock()]
     });
 
     const selectedLevel = TAXONOMY_LEVELS.find(l => l.value === formData.taxonomy_level);
@@ -104,6 +153,7 @@ export default function AddKingdom() {
             id: `block_${Date.now()}`,
             block_type: "canvas",
             bg_color: "#ffffff",
+            height: 680,
             elements: []
         };
         setFormData(prev => {
@@ -121,6 +171,34 @@ export default function AddKingdom() {
             );
             return { ...prev, description: nextDesc };
         });
+    };
+
+    const handleResizeBlock = (index, nextHeight, nextElements) => {
+        setFormData(prev => {
+            const nextDesc = prev.description.map((blk, idx) =>
+                idx === index ? { ...blk, height: nextHeight, elements: nextElements } : blk
+            );
+            return { ...prev, description: nextDesc };
+        });
+    };
+
+    const handleSetBlockHeight = (index, targetHeight) => {
+        const parsed = Number(targetHeight);
+        if (Number.isNaN(parsed)) return;
+        const clamped = Math.max(240, Math.min(2400, Math.round(parsed)));
+        setFormData(prev => {
+            const nextDesc = prev.description.map((blk, idx) => {
+                if (idx !== index) return blk;
+                const oldHeight = blk.height || 680;
+                return {
+                    ...blk,
+                    height: clamped,
+                    elements: rescaleElementsForHeight(blk.elements, oldHeight, clamped)
+                };
+            });
+            return { ...prev, description: nextDesc };
+        });
+        setBlockHeightInput(String(clamped));
     };
 
     const handleDeleteBlock = (index) => {
@@ -274,6 +352,85 @@ export default function AddKingdom() {
         }
     };
 
+    const handleDuplicateElement = (blockIdx, elementId) => {
+        const targetBlock = formData.description[blockIdx];
+        const source = targetBlock?.elements?.find(el => el.id === elementId);
+        if (!source) return;
+
+        const newId = `el_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const sourceW = source.width ?? 30;
+        const sourceX = source.x ?? 10;
+        const sourceY = source.y ?? 10;
+        const canPlaceRight = sourceX + sourceW + 1 <= 100 - sourceW;
+        const nextX = canPlaceRight
+            ? +(sourceX + sourceW + 1).toFixed(2)
+            : Math.min(Math.max(0, 100 - sourceW), +(sourceX + 3).toFixed(2));
+        const nextY = canPlaceRight
+            ? sourceY
+            : Math.min(source.type === "image" ? Math.max(0, 100 - (source.height ?? 30)) : 95, +(sourceY + 4).toFixed(2));
+
+        const cloned = {
+            ...source,
+            id: newId,
+            x: nextX,
+            y: nextY
+        };
+
+        setFormData(prev => {
+            const nextDesc = prev.description.map((blk, idx) => {
+                if (idx !== blockIdx) return blk;
+                return {
+                    ...blk,
+                    elements: [...(blk.elements || []), cloned]
+                };
+            });
+            return { ...prev, description: nextDesc };
+        });
+        setSelectedElementId(newId);
+    };
+
+    const activeBlock = formData.description[activeBlockIndex];
+    const selectedElement = activeBlock?.elements?.find(el => el.id === selectedElementId) || null;
+
+    const handleCenterElement = (axis) => {
+        if (!selectedElement) return;
+        if (axis === "x") {
+            const nextX = +Math.max(0, (100 - (selectedElement.width ?? 30)) / 2).toFixed(2);
+            handleUpdateElement(activeBlockIndex, selectedElement.id, { x: nextX });
+            return;
+        }
+        let elHeightPct = selectedElement.height ?? 30;
+        if (selectedElement.type !== "image") {
+            const blockKey = activeBlock?.id || activeBlockIndex;
+            const blockEl = document.querySelector(`[data-canvas-block="${blockKey}"]`);
+            const itemEl = blockEl?.querySelector(`[data-canvas-el="${selectedElement.id}"]`);
+            if (blockEl && itemEl) {
+                const bRect = blockEl.getBoundingClientRect();
+                const iRect = itemEl.getBoundingClientRect();
+                if (bRect.height > 0) {
+                    elHeightPct = (iRect.height / bRect.height) * 100;
+                }
+            } else {
+                elHeightPct = 10;
+            }
+        }
+        const nextY = +Math.max(0, Math.min(95, (100 - elHeightPct) / 2)).toFixed(2);
+        handleUpdateElement(activeBlockIndex, selectedElement.id, { y: nextY });
+    };
+
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "d") return;
+            const tag = document.activeElement?.tagName;
+            if (tag === "INPUT" || tag === "TEXTAREA") return;
+            if (!selectedElementId) return;
+            e.preventDefault();
+            handleDuplicateElement(activeBlockIndex, selectedElementId);
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [activeBlockIndex, selectedElementId, formData.description]);
+
     const handleReplaceImageSelect = (e) => {
         const file = e.target.files[0];
         if (file && selectedElementId) {
@@ -286,12 +443,206 @@ export default function AddKingdom() {
         e.target.value = "";
     };
 
-    const activeBlock = formData.description[activeBlockIndex];
-    const selectedElement = activeBlock?.elements?.find(el => el.id === selectedElementId) || null;
+    useEffect(() => {
+        setBlockHeightInput(String(activeBlock?.height || 680));
+    }, [activeBlockIndex, activeBlock?.height]);
 
     useEffect(() => {
         document.title = isEdit ? "Admin | Chỉnh Sửa Giới" : "Admin | Thêm Giới Mới";
-    }, [isEdit]);
+        if (!isEdit) return;
+
+        let isMounted = true;
+        const loadKingdom = async () => {
+            try {
+                const res = await KINGDOM_API.getAll();
+                const list = res?.data || res || [];
+                const current = list.find((k) => (k._id || k.id) === id);
+                if (!current || !isMounted) return;
+
+                const normalizedDesc = Array.isArray(current.description)
+                    ? current.description.map((blk, idx) => ({
+                        ...blk,
+                        id: blk.id || blk._id || `block_${Date.now()}_${idx}`,
+                        height: blk.height || 680,
+                        elements: Array.isArray(blk.elements) ? blk.elements : []
+                    }))
+                    : [];
+
+                setFormData({
+                    normal_name: current.normal_name || "",
+                    science_name: current.science_name || "",
+                    taxonomy_level: "kingdom",
+                    cell_type: current.cell_type || "",
+                    nutrition_mode: current.nutrition_mode || "",
+                    reproduction_type: current.reproduction_type || "",
+                    theme_color: current.theme_color || "#1f2852",
+                    thumbnail_url: current.thumbnail_url || null,
+                    background_url: current.background_url || null,
+                    description: normalizedDesc
+                });
+
+                if (current.thumbnail_url) {
+                    setTemplateImgUrl({
+                        url: resolveMediaUrl(current.thumbnail_url),
+                        name: current.thumbnail_url.split("/").pop(),
+                        file: null
+                    });
+                }
+                if (current.background_url) {
+                    setTemplateBgUrl({
+                        url: resolveMediaUrl(current.background_url),
+                        name: current.background_url.split("/").pop(),
+                        file: null
+                    });
+                }
+            } catch (error) {
+                toaster.create({
+                    title: "Lỗi tải dữ liệu",
+                    description: "Không thể tải thông tin giới để chỉnh sửa.",
+                    type: "error"
+                });
+            }
+        };
+
+        loadKingdom();
+        return () => {
+            isMounted = false;
+        };
+    }, [id, isEdit]);
+
+    const handleSubmit = async () => {
+        if (isSubmitting) return;
+
+        const missingFields = [];
+        if (!formData.normal_name.trim()) missingFields.push("Tên thường gọi");
+        if (!formData.science_name.trim()) missingFields.push("Tên khoa học");
+        if (!formData.cell_type) missingFields.push("Loại tế bào");
+        if (!formData.nutrition_mode) missingFields.push("Chế độ dinh dưỡng");
+        if (!formData.reproduction_type) missingFields.push("Hình thức sinh sản");
+
+        if (missingFields.length > 0) {
+            toaster.create({
+                title: "Thiếu thông tin",
+                description: `Vui lòng nhập/chọn: ${missingFields.join(", ")}`,
+                type: "error"
+            });
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            let thumbnailUrl = formData.thumbnail_url;
+            let backgroundUrl = formData.background_url;
+
+            if (templateImgUrl?.file) {
+                const resThumb = await KINGDOM_API.uploadThumbnail(templateImgUrl.file);
+                if (resThumb?.status === "success") {
+                    thumbnailUrl = resThumb.data.filePath;
+                } else {
+                    throw new Error("Upload ảnh đại diện thất bại");
+                }
+            }
+
+            if (templateBgUrl?.file) {
+                const resBg = await KINGDOM_API.uploadBackground(templateBgUrl.file);
+                if (resBg?.status === "success") {
+                    backgroundUrl = resBg.data.filePath;
+                } else {
+                    throw new Error("Upload ảnh nền thất bại");
+                }
+            }
+
+            const uploadedDescription = await Promise.all(
+                formData.description.map(async (block) => {
+                    const updatedElements = await Promise.all(
+                        (block.elements || []).map(async (el) => {
+                            if (el.type === "image" && el.file) {
+                                const resImg = await KINGDOM_API.uploadBlockImage(el.file);
+                                if (resImg?.status === "success") {
+                                    const { file, ...restEl } = el;
+                                    return {
+                                        ...restEl,
+                                        url: resImg.data.filePath
+                                    };
+                                }
+                                throw new Error(`Upload ảnh "${el.fileName || ""}" thất bại`);
+                            }
+                            const { file, ...restEl } = el;
+                            return restEl;
+                        })
+                    );
+                    return {
+                        id: block.id,
+                        block_type: block.block_type || "canvas",
+                        bg_color: block.bg_color || "#ffffff",
+                        height: block.height || 680,
+                        elements: updatedElements
+                    };
+                })
+            );
+
+            const payload = {
+                normal_name: formData.normal_name.trim(),
+                science_name: formData.science_name.trim(),
+                cell_type: formData.cell_type,
+                nutrition_mode: formData.nutrition_mode,
+                reproduction_type: formData.reproduction_type,
+                theme_color: formData.theme_color || "#1f2852",
+                thumbnail_url: thumbnailUrl,
+                background_url: backgroundUrl,
+                description: uploadedDescription
+            };
+
+            const res = isEdit
+                ? await KINGDOM_API.updateKingdom(id, payload)
+                : await KINGDOM_API.createKingdom(payload);
+
+            if (res?.status === "success") {
+                toaster.create({
+                    title: "Thành công",
+                    description: isEdit ? "Cập nhật giới thành công." : "Tạo giới mới thành công.",
+                    type: "success"
+                });
+
+                if (isEdit) {
+                    setTimeout(() => {
+                        navigate("/kingdoms/manage");
+                    }, 1200);
+                } else {
+                    setFormData({
+                        normal_name: "",
+                        science_name: "",
+                        taxonomy_level: "kingdom",
+                        cell_type: "",
+                        nutrition_mode: "",
+                        reproduction_type: "",
+                        theme_color: "#1f2852",
+                        thumbnail_url: null,
+                        background_url: null,
+                        description: [createDefaultBlock()]
+                    });
+                    setTemplateImgUrl(null);
+                    setTemplateBgUrl(null);
+                    setActiveBlockIndex(0);
+                    setSelectedElementId(null);
+                }
+            } else {
+                toaster.create({
+                    title: "Lưu thất bại",
+                    description: res?.message || "Không thể lưu dữ liệu. Vui lòng kiểm tra lại.",
+                    type: "error"
+                });
+            }
+        } catch (error) {
+            toaster.create({
+                title: "Lỗi",
+                description: error?.response?.data?.message || error?.message || "Không thể lưu dữ liệu.",
+                type: "error"
+            });
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
 
     const textColor = getContrastColor(formData.theme_color);
 
@@ -552,12 +903,16 @@ export default function AddKingdom() {
                             totalBlocks={formData.description.length}
                             isActive={activeBlockIndex === index}
                             selectedElementId={selectedElementId}
+                            showGrid={showGrid}
+                            snapEnabled={snapEnabled}
                             onSelectBlock={() => setActiveBlockIndex(index)}
                             onSelectElement={(elId) => setSelectedElementId(elId)}
                             onDeleteBlock={handleDeleteBlock}
                             onMoveBlock={handleMoveBlock}
+                            onResizeBlock={(nextH, nextEls) => handleResizeBlock(index, nextH, nextEls)}
                             onUpdateElement={(elId, updates) => handleUpdateElement(index, elId, updates)}
                             onDeleteElement={(elId) => handleDeleteElement(index, elId)}
+                            onDuplicateElement={(elId) => handleDuplicateElement(index, elId)}
                         />
                     ))}
                 </Box>
@@ -838,6 +1193,62 @@ export default function AddKingdom() {
                             </Box>
                         </Box>
 
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Màu chủ đạo Hero
+                            </Text>
+                            <Box position="relative" ml="3px" w="calc(100% - 3px)">
+                                <Box
+                                    position="absolute"
+                                    top="3px" left="-3px"
+                                    w="100%" h="100%"
+                                    bg={isDark ? "white" : "black"}
+                                    zIndex={1}
+                                />
+                                <Flex
+                                    position="relative"
+                                    zIndex={2}
+                                    border={isDark ? "2px solid white" : "2px solid black"}
+                                    bg={isDark ? "#141e33" : "white"}
+                                    px={2.5}
+                                    h="36px"
+                                    align="center"
+                                    gap={2.5}
+                                >
+                                    <Input
+                                        type="color"
+                                        value={normalizeHexColor(formData.theme_color, "#1f2852")}
+                                        onChange={e => handleChange("theme_color", e.target.value)}
+                                        w="22px"
+                                        h="22px"
+                                        p={0}
+                                        border="none"
+                                        cursor="pointer"
+                                        bg="transparent"
+                                    />
+                                    <Input
+                                        value={formData.theme_color || ""}
+                                        onChange={e => handleChange("theme_color", e.target.value)}
+                                        placeholder="#1f2852"
+                                        border="none"
+                                        outline="none"
+                                        boxShadow="none"
+                                        p={0}
+                                        h="100%"
+                                        fontSize="xs"
+                                        fontWeight="700"
+                                        fontFamily="mono"
+                                        _focus={{ boxShadow: "none", outline: "none" }}
+                                    />
+                                </Flex>
+                            </Box>
+                        </Box>
+
                     </VStack>
 
                     {/* 3 trường thuộc tính sinh học */}
@@ -1082,7 +1493,7 @@ export default function AddKingdom() {
                                         >
                                             <Input
                                                 type="color"
-                                                value={formData.description[activeBlockIndex].bg_color || "#ffffff"}
+                                                value={normalizeHexColor(formData.description[activeBlockIndex].bg_color, "#ffffff")}
                                                 onChange={e => handleUpdateBlock(activeBlockIndex, "bg_color", e.target.value)}
                                                 w="22px"
                                                 h="22px"
@@ -1091,9 +1502,20 @@ export default function AddKingdom() {
                                                 cursor="pointer"
                                                 bg="transparent"
                                             />
-                                            <Text fontSize="xs" fontWeight="700" fontFamily="mono">
-                                                {formData.description[activeBlockIndex].bg_color || "#ffffff"}
-                                            </Text>
+                                            <Input
+                                                value={formData.description[activeBlockIndex].bg_color ?? ""}
+                                                onChange={e => handleUpdateBlock(activeBlockIndex, "bg_color", e.target.value)}
+                                                placeholder="#ffffff"
+                                                border="none"
+                                                outline="none"
+                                                boxShadow="none"
+                                                p={0}
+                                                h="100%"
+                                                fontSize="xs"
+                                                fontWeight="700"
+                                                fontFamily="mono"
+                                                _focus={{ boxShadow: "none", outline: "none" }}
+                                            />
                                         </Flex>
                                     </Box>
                                 </Box>
@@ -1130,6 +1552,158 @@ export default function AddKingdom() {
                                 </Box>
                             </HStack>
                         )}
+
+                        {formData.description[activeBlockIndex] && (
+                            <Box>
+                                <Text
+                                    fontSize="9px" fontWeight="900"
+                                    textTransform="uppercase" letterSpacing="0.8px"
+                                    color={isDark ? "gray.400" : "gray.500"}
+                                    mb={1.5}
+                                >
+                                    Chiều cao Block {activeBlockIndex + 1} (px)
+                                </Text>
+                                <HStack spacing={1.5}>
+                                    <Flex
+                                        as="button"
+                                        type="button"
+                                        h="32px"
+                                        px={2.5}
+                                        align="center"
+                                        justify="center"
+                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                        bg={isDark ? "#141e33" : "white"}
+                                        fontSize="10px"
+                                        fontWeight="900"
+                                        cursor="pointer"
+                                        _hover={{ bg: "#38A169", color: "white" }}
+                                        onClick={() => handleSetBlockHeight(activeBlockIndex, (activeBlock?.height || 680) - 100)}
+                                    >
+                                        -100
+                                    </Flex>
+                                    <Box
+                                        flex={1}
+                                        h="32px"
+                                        px={2}
+                                        display="flex"
+                                        alignItems="center"
+                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                        bg={isDark ? "#141e33" : "white"}
+                                    >
+                                        <Input
+                                            type="number"
+                                            min={240}
+                                            max={2400}
+                                            value={blockHeightInput}
+                                            onChange={(e) => setBlockHeightInput(e.target.value)}
+                                            onBlur={() => {
+                                                if (!blockHeightInput.trim()) {
+                                                    setBlockHeightInput(String(activeBlock?.height || 680));
+                                                    return;
+                                                }
+                                                handleSetBlockHeight(activeBlockIndex, blockHeightInput);
+                                            }}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    handleSetBlockHeight(activeBlockIndex, blockHeightInput);
+                                                }
+                                            }}
+                                            border="none"
+                                            outline="none"
+                                            boxShadow="none"
+                                            p={0}
+                                            h="100%"
+                                            fontSize="xs"
+                                            fontWeight="700"
+                                            fontFamily="mono"
+                                            textAlign="center"
+                                            _focus={{ boxShadow: "none", outline: "none" }}
+                                        />
+                                    </Box>
+                                    <Flex
+                                        as="button"
+                                        type="button"
+                                        h="32px"
+                                        px={2.5}
+                                        align="center"
+                                        justify="center"
+                                        border={isDark ? "2px solid white" : "2px solid black"}
+                                        bg={isDark ? "#141e33" : "white"}
+                                        fontSize="10px"
+                                        fontWeight="900"
+                                        cursor="pointer"
+                                        _hover={{ bg: "#38A169", color: "white" }}
+                                        onClick={() => handleSetBlockHeight(activeBlockIndex, (activeBlock?.height || 680) + 100)}
+                                    >
+                                        +100
+                                    </Flex>
+                                </HStack>
+                            </Box>
+                        )}
+
+                        <Box>
+                            <Text
+                                fontSize="9px" fontWeight="900"
+                                textTransform="uppercase" letterSpacing="0.8px"
+                                color={isDark ? "gray.400" : "gray.500"}
+                                mb={1.5}
+                            >
+                                Hỗ Trợ Căn Chỉnh
+                            </Text>
+                            <HStack spacing={2}>
+                                {[
+                                    {
+                                        label: "Hít tự động",
+                                        icon: LuMagnet,
+                                        active: snapEnabled,
+                                        onClick: () => setSnapEnabled(prev => !prev)
+                                    },
+                                    {
+                                        label: "Hiện lưới",
+                                        icon: LuGrid3X3,
+                                        active: showGrid,
+                                        onClick: () => setShowGrid(prev => !prev)
+                                    }
+                                ].map((toggleBtn) => (
+                                    <Box
+                                        key={toggleBtn.label}
+                                        position="relative"
+                                        ml="3px"
+                                        flex={1}
+                                        cursor="pointer"
+                                        onClick={toggleBtn.onClick}
+                                    >
+                                        <Box
+                                            position="absolute"
+                                            top="3px" left="-3px"
+                                            w="100%" h="100%"
+                                            bg={isDark ? "white" : "black"}
+                                            zIndex={1}
+                                        />
+                                        <Flex
+                                            position="relative"
+                                            zIndex={2}
+                                            h="32px"
+                                            px={1}
+                                            align="center"
+                                            justify="center"
+                                            gap={1}
+                                            border={isDark ? "2px solid white" : "2px solid black"}
+                                            bg={toggleBtn.active ? "#38A169" : (isDark ? "#141e33" : "white")}
+                                            color={toggleBtn.active ? "white" : (isDark ? "white" : "black")}
+                                            transform={toggleBtn.active ? "translate(-3px, 3px)" : "none"}
+                                            transition="transform 0.15s ease-in-out, background-color 0.15s ease-in-out, color 0.15s ease-in-out"
+                                            _hover={{ transform: "translate(-3px, 3px)", bg: "#38A169", color: "white" }}
+                                        >
+                                            <Icon as={toggleBtn.icon} boxSize={3.5} />
+                                            <Text fontSize="9px" fontWeight="900" textTransform="uppercase" letterSpacing="0.4px">
+                                                {toggleBtn.label}
+                                            </Text>
+                                        </Flex>
+                                    </Box>
+                                ))}
+                            </HStack>
+                        </Box>
 
                         {formData.description.length > 1 && formData.description[activeBlockIndex] && (
                             <HStack spacing={2}>
@@ -1263,23 +1837,46 @@ export default function AddKingdom() {
                                     >
                                         Chỉnh Sửa: {selectedElement.type === "heading" ? "Tiêu đề" : selectedElement.type === "text" ? "Văn bản" : "Hình ảnh"}
                                     </Text>
-                                    <Box
-                                        as="button"
-                                        type="button"
-                                        px={2}
-                                        py={0.5}
-                                        border={isDark ? "2px solid white" : "2px solid black"}
-                                        bg={isDark ? "#141e33" : "white"}
-                                        color="#E53E3E"
-                                        fontSize="9px"
-                                        fontWeight="900"
-                                        textTransform="uppercase"
-                                        cursor="pointer"
-                                        _hover={{ bg: "#E53E3E", color: "white" }}
-                                        onClick={() => handleDeleteElement(activeBlockIndex, selectedElement.id)}
-                                    >
-                                        Xóa
-                                    </Box>
+                                    <HStack spacing={1.5}>
+                                        <Flex
+                                            as="button"
+                                            type="button"
+                                            align="center"
+                                            gap={1}
+                                            px={2}
+                                            py={0.5}
+                                            border={isDark ? "2px solid white" : "2px solid black"}
+                                            bg={isDark ? "#141e33" : "white"}
+                                            color={isDark ? "white" : "black"}
+                                            fontSize="9px"
+                                            fontWeight="900"
+                                            textTransform="uppercase"
+                                            cursor="pointer"
+                                            title="Nhân đôi phần tử (Ctrl+D)"
+                                            _hover={{ bg: "#38A169", color: "white" }}
+                                            onClick={() => handleDuplicateElement(activeBlockIndex, selectedElement.id)}
+                                        >
+                                            <Icon as={LuCopy} boxSize={3} />
+                                            <Text>Nhân đôi</Text>
+                                        </Flex>
+                                        <Box
+                                            as="button"
+                                            type="button"
+                                            px={2}
+                                            py={0.5}
+                                            border={isDark ? "2px solid white" : "2px solid black"}
+                                            bg={isDark ? "#141e33" : "white"}
+                                            color="#E53E3E"
+                                            fontSize="9px"
+                                            fontWeight="900"
+                                            textTransform="uppercase"
+                                            cursor="pointer"
+                                            _hover={{ bg: "#E53E3E", color: "white" }}
+                                            onClick={() => handleDeleteElement(activeBlockIndex, selectedElement.id)}
+                                        >
+                                            Xóa
+                                        </Box>
+                                    </HStack>
                                 </Flex>
 
                                 {(selectedElement.type === "heading" || selectedElement.type === "text") ? (
@@ -1401,7 +1998,7 @@ export default function AddKingdom() {
                                                     >
                                                         <Input
                                                             type="color"
-                                                            value={selectedElement.color || "#0f172a"}
+                                                            value={normalizeHexColor(selectedElement.color, "#0f172a")}
                                                             onChange={(e) => handleUpdateElement(activeBlockIndex, selectedElement.id, { color: e.target.value })}
                                                             w="20px"
                                                             h="20px"
@@ -1410,9 +2007,20 @@ export default function AddKingdom() {
                                                             cursor="pointer"
                                                             bg="transparent"
                                                         />
-                                                        <Text fontSize="10px" fontWeight="700" fontFamily="mono">
-                                                            {selectedElement.color || "#0f172a"}
-                                                        </Text>
+                                                        <Input
+                                                            value={selectedElement.color ?? ""}
+                                                            onChange={(e) => handleUpdateElement(activeBlockIndex, selectedElement.id, { color: e.target.value })}
+                                                            placeholder="#0f172a"
+                                                            border="none"
+                                                            outline="none"
+                                                            boxShadow="none"
+                                                            p={0}
+                                                            h="100%"
+                                                            fontSize="10px"
+                                                            fontWeight="700"
+                                                            fontFamily="mono"
+                                                            _focus={{ boxShadow: "none", outline: "none" }}
+                                                        />
                                                     </Flex>
                                                 </Box>
                                             </Box>
@@ -1676,10 +2284,76 @@ export default function AddKingdom() {
                                             </Box>
                                         ))}
                                     </Grid>
+                                    <HStack spacing={1.5} mt={2}>
+                                        {[
+                                            { label: "Giữa ngang", icon: LuAlignHorizontalJustifyCenter, axis: "x" },
+                                            { label: "Giữa dọc", icon: LuAlignVerticalJustifyCenter, axis: "y" }
+                                        ].map((centerBtn) => (
+                                            <Flex
+                                                key={centerBtn.axis}
+                                                as="button"
+                                                type="button"
+                                                flex={1}
+                                                h="30px"
+                                                align="center"
+                                                justify="center"
+                                                gap={1}
+                                                border={isDark ? "2px solid white" : "2px solid black"}
+                                                bg={isDark ? "#141e33" : "white"}
+                                                color={isDark ? "white" : "black"}
+                                                cursor="pointer"
+                                                _hover={{ bg: "#38A169", color: "white" }}
+                                                onClick={() => handleCenterElement(centerBtn.axis)}
+                                            >
+                                                <Icon as={centerBtn.icon} boxSize={3.5} />
+                                                <Text fontSize="9px" fontWeight="900" textTransform="uppercase">
+                                                    {centerBtn.label}
+                                                </Text>
+                                            </Flex>
+                                        ))}
+                                    </HStack>
                                 </Box>
                             </VStack>
                         </>
                     )}
+
+                    <Separator my={4} borderColor={isDark ? "whiteAlpha.200" : "gray.200"} />
+
+                    <Box
+                        position="relative"
+                        ml="3px"
+                        w="calc(100% - 3px)"
+                        mb={4}
+                        opacity={isSubmitting ? 0.65 : 1}
+                        cursor={isSubmitting ? "wait" : "pointer"}
+                        onClick={handleSubmit}
+                    >
+                        <Box
+                            position="absolute"
+                            top="3px" left="-3px"
+                            w="100%" h="100%"
+                            bg={isDark ? "white" : "black"}
+                            zIndex={1}
+                        />
+                        <Flex
+                            position="relative"
+                            zIndex={2}
+                            h="40px"
+                            align="center"
+                            justify="center"
+                            gap={2}
+                            border={isDark ? "2px solid white" : "2px solid black"}
+                            bg="#38A169"
+                            color="white"
+                            transition="transform 0.15s ease-in-out"
+                            _hover={isSubmitting ? undefined : { transform: "translate(-3px, 3px)" }}
+                        >
+                            <Icon as={LuSave} boxSize={4} />
+                            <Text fontSize="11px" fontWeight="900" textTransform="uppercase" letterSpacing="0.8px">
+                                {isSubmitting ? "Đang lưu..." : (isEdit ? "Cập Nhật Giới" : "Lưu Giới Mới")}
+                            </Text>
+                        </Flex>
+                    </Box>
                 </Box>
             </Box>
         </Flex>
