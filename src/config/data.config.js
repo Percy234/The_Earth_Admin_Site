@@ -74,3 +74,73 @@ export const TAXONOMY_OPTIONS = {
         { value: "năm", label: "năm" }
     ]
 };
+
+export const CONSERVATION_STATUS_OPTIONS = [
+    { value: "LC", label: "Ít quan tâm", color: "#16A34A" },
+    { value: "NT", label: "Sắp bị đe dọa", color: "#84CC16" },
+    { value: "VU", label: "Sắp nguy cấp", color: "#EAB308" },
+    { value: "EN", label: "Nguy cấp", color: "#F97316" },
+    { value: "CR", label: "Cực kỳ nguy cấp", color: "#DC2626" },
+    { value: "EW", label: "Tuyệt chủng ngoài tự nhiên", color: "#7C3AED" },
+    { value: "EX", label: "Tuyệt chủng", color: "#111827" },
+    { value: "DD", label: "Thiếu dữ liệu", color: "#64748B" }
+];
+
+export const SPECIES_TRAIT_PRESETS = [
+    {
+        key: "land_animal",
+        label: "Trên cạn",
+        traits: [
+            { label: "Cân nặng", value: "", unit: "kg" },
+            { label: "Tốc độ tối đa", value: "", unit: "km/h" },
+            { label: "Chế độ ăn", value: "", unit: "" },
+            { label: "Thời gian hoạt động", value: "", unit: "" },
+            { label: "Tập tính xã hội", value: "", unit: "" },
+            { label: "Thời gian mang thai / ấp", value: "", unit: "ngày" }
+        ]
+    },
+    {
+        key: "aquatic_animal",
+        label: "Dưới nước",
+        traits: [
+            { label: "Cân nặng", value: "", unit: "kg" },
+            { label: "Độ sâu sinh sống", value: "", unit: "m" },
+            { label: "Môi trường nước", value: "", unit: "" },
+            { label: "Kiểu hô hấp", value: "", unit: "" },
+            { label: "Tốc độ bơi", value: "", unit: "km/h" },
+            { label: "Chế độ ăn", value: "", unit: "" }
+        ]
+    },
+    {
+        key: "flying_animal",
+        label: "Biết bay",
+        traits: [
+            { label: "Sải cánh", value: "", unit: "cm" },
+            { label: "Cân nặng", value: "", unit: "g" },
+            { label: "Tốc độ bay", value: "", unit: "km/h" },
+            { label: "Tập tính di cư", value: "", unit: "" },
+            { label: "Chế độ ăn", value: "", unit: "" }
+        ]
+    },
+    {
+        key: "plant",
+        label: "Thực vật",
+        traits: [
+            { label: "Dạng thân", value: "", unit: "" },
+            { label: "Mùa ra hoa / kết quả", value: "", unit: "" },
+            { label: "Nhu cầu ánh sáng", value: "", unit: "" },
+            { label: "Loại đất / Độ ẩm", value: "", unit: "" },
+            { label: "Nhóm thực vật", value: "", unit: "" }
+        ]
+    },
+    {
+        key: "fungi_microbe",
+        label: "Nấm & Vi sinh",
+        traits: [
+            { label: "Kiểu sống", value: "", unit: "" },
+            { label: "Nhiệt độ tối ưu", value: "", unit: "°C" },
+            { label: "Độc tính / Vai trò", value: "", unit: "" },
+            { label: "Cơ chất sinh trưởng", value: "", unit: "" }
+        ]
+    }
+];
